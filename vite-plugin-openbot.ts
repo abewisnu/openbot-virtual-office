@@ -6,7 +6,7 @@
 
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { readFileSync, readdirSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
@@ -307,6 +307,10 @@ function handleAgentsRequest(req: IncomingMessage, res: ServerResponse): void {
   }
 
   try {
+    if (!existsSync(resolveDbPath())) {
+      sendJson(res, 500, { error: 'Agent data unavailable' }, {}, method === 'HEAD');
+      return;
+    }
     // Strip anything the browser does not need: provider/model/threadId.
     const agents = fetchAgentProfiles().map((p) => ({
       agentId: p.agentId,
@@ -323,8 +327,11 @@ function handleAgentsRequest(req: IncomingMessage, res: ServerResponse): void {
     sendJson(res, 200, agents, {}, method === 'HEAD');
   } catch (err) {
     // Never ship a DB path or SQL text to the browser.
-    console.error('[openbot-api]', err);
-    sendJson(res, 500, { error: 'Agent data unavailable' });
+    const message = err instanceof Error ? err.message : String(err);
+    if (!/does not exist|ENOENT|SQLITE_CANTOPEN/i.test(message)) {
+      console.error('[openbot-api]', err);
+    }
+    sendJson(res, 500, { error: 'Agent data unavailable' }, {}, method === 'HEAD');
   }
 }
 

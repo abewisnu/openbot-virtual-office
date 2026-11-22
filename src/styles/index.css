@@ -888,14 +888,13 @@ kbd {
     position: fixed;
     inset: 0;
   }
-  /* Same floating panel, tightened for small screens: it no longer spans the
-     full height there, so it needs an explicit bottom. */
+  /* Same floating panel, tightened for small screens: spans top-to-bottom with
+     8px insets just like desktop, while still hideable via the toggle button. */
   .hud-sidebar {
     top: 8px;
+    bottom: 8px;
     left: 8px;
-    bottom: auto;
     width: min(304px, calc(100vw - 16px));
-    max-height: 62dvh;
     background: var(--ovo-panel-mobile);
     box-shadow: 0 12px 35px rgba(0, 0, 0, 0.5);
   }

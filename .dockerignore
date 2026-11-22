@@ -18,4 +18,6 @@ screenshots
 *.log
 *.md
 bun.lock
+.wrangler
+wrangler.jsonc
 .DS_Store
