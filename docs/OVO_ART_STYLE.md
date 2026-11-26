@@ -11,8 +11,9 @@ not from moving the drawing grid off the 16 px tile.
 | Measure | Value |
 |---|---|
 | Base tile | 16×16 art px (`TILE = 32` screen px at `ART = 2`) |
-| Floor plate | 960×640 art px = 60×40 tiles (`COLS × ROWS`) |
-| Character frame | 16×24 art px; 4 native facings (up/down/left/right); idle 4 frames, walk 4, sit 2 |
+| Floor plate (Top-Down 2D) | 960×640 art px = 60×40 tiles (`COLS × ROWS`) |
+| Floor plate (Isometric 3D) | `2440 × 1440` world px using crisp 2:1 pixel-art tiles (`ISO_HW = 24`, `ISO_HH = 12`) |
+| Character frame | 16×24 art px; 4 native facings (up/down/left/right); idle 4 frames, walk 4, sit 2; 4 styles |
 | Largest props | whiteboard 64×52, meeting table 64×36, rack 16×38, desk 32×28 art px |
 | Colours per sprite | 2–10 opaque tones (whiteboard and bookshelf 10, desk 8, monitor 7, cabinet 3) |
 | Master palette | 123 hex values in the generator, 337 distinct tones once the sky gradient counts |
@@ -22,8 +23,19 @@ not from moving the drawing grid off the 16 px tile.
 Why 32-bit rather than 16-bit: the detail budget moved from the drawing grid to the texture grid.
 Each material carries a multi-step shading ramp with a highlight, base and shadow band plus a dithered
 pass between them, and every prop drops a soft contact shadow instead of a single dark blob. The
-animation budget follows the same logic — an idle breathing loop of four frames, a four-frame walk
-cycle and a two-frame typing sit, authored natively for all four facings so nothing is mirrored.
+animation budget follows the same logic — a relaxed breathing loop of four frames, a four-frame walk
+cycle, and a per-agent desynchronized typing sit (`typingStep` randomized `0.42–0.66 s`, `idleStep`
+`0.34–0.44 s`), authored natively for all four facings so nothing is mirrored.
+
+### Dual Perspective Modes (`Top-Down (2D)` & `Isometric (3D)`)
+
+Settings → **Perspective** (`ovo-perspective`) switches live between the orthographic **Top-Down
+(2D)** view and a 2:1 pixel-art **Isometric (3D)** stage (`src/office/Isometric.ts` &
+`src/office/IsometricAssets.ts`). Isometric coordinates project tiles cleanly along 2 px-across /
+1 px-down staircases (`toIso`, `toIsoWall` for north-wall windows, switches, and sconces), while
+multi-tile props, characters, chairs, and monitors undergo a topological DAG depth sort
+(`sortIsoOrder`) from deterministic bounding footprints (`furnitureFootprint`, `characterFootprint`)
+so sitters tuck naturally behind low-collar chairs (`chairUp`) and desk front rims (`tableDown`).
 
 The drawing grid stays 16-bit, but the textures are authored at **2× density**: `make()` allocates a
 `DENSITY`-times canvas and scales the 2D context by the same factor, so every generator keeps using
@@ -42,20 +54,25 @@ grid; only props follow `?props=`.
 Four layers sit on top of the base sprite art and none of them changes a sprite size, a collision
 box or a hit target.
 
-### Prop Detail & Material Variants
+### Prop Detail, Character & Material Variants
 
-`AssetGenerator.ts` has two surface helpers: `grain()` scatters a fixed dark/light dither over a
-rect, `sheen()` lays a low-alpha highlight band across it. They are baked into the desk tops, the
-coffee, dining and meeting tables, the storage table, both sofas, the fridge fronts (two sheens) and
-the perforated `TEXEL` faceplates of the server racks and the CRAC louvres. Glass partitions use
-2.5D top-down mullions with top-cap shading (`partitionH`, `partitionHHalf`, `partitionV`,
-`partitionCorner`). The art is drawn once at load; nothing here runs per frame.
+`AssetGenerator.ts` (2D) and `IsometricAssets.ts` (3D) build material detail procedurally: `grain()`
+scatters a fixed dark/light dither over wooden desk/table tops, sofas, and panels, while `sheen()`
+lays low-alpha specular highlights across monitors, glass panes, fridges, and perforated `TEXEL`
+server/CRAC faceplates. Workstation desks carry proportional ~16:10 dark-mode IDE monitors, scaled
+keyboards, mice, and compact outer-corner desk lamps with clean warm shades. Planters feature
+tapered ceramic/terracotta pots and sculpted organic foliage (`Classic Bush`, `Monstera`, `Areca
+Palm`, `Zen Bonsai`, `Desert Cactus`). Glass partitions use 2.5D mullions with top-cap shading
+(`partitionH`, `partitionHHalf`, `partitionV`, `partitionCorner`). All art is generated once per style
+change; nothing here runs per frame.
 
-Settings allows live switching between **5 floor styles** (`Warm Oak`, `Dark Walnut`, `Herringbone`,
-`Slate Check`, `Light Grid` — persisted under `ovo-floor`) and **6 plant styles** (`Classic Bush`,
-`Monstera`, `Areca Palm`, `Zen Bonsai`, `Desert Cactus`, `Assorted Mix` — persisted under `ovo-plant`).
-Three interior lamp sprites (`floorLamp`, `deskLamp`, `wallSconce`) ship with dual unlit (`lampOff`)
-and warm-amber lit (`lampOn`) textures.
+Settings allows live switching across:
+- **5 Floor styles** (`Warm Oak`, `Dark Walnut`, `Herringbone`, `Slate Check`, `Light Grid` — `ovo-floor`)
+- **6 Plant styles** (`Classic Bush`, `Monstera`, `Areca Palm`, `Zen Bonsai`, `Desert Cactus`, `Assorted Mix` — `ovo-plant`)
+- **4 Character styles** (`Office Worker`, `Executive Suit`, `Smart Casual`, `Classic Pixel` — `ovo-character`)
+- **2 Perspective modes** (`Top-Down (2D)`, `Isometric (3D)` — `ovo-perspective`)
+- **3 Lamp fixture families** (`floorLamp`, `deskLamp`, `wallSconce`) with dual unlit (`lampOff`) and
+  warm-amber lit (`lampOn`) textures.
 
 ### Day Cycle
 

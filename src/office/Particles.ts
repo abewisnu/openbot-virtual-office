@@ -10,8 +10,9 @@
  * frame so motes never look like smooth anti-aliased vector circles.
  */
 import { Container, Graphics } from 'pixi.js';
-import { ART, WORLD_H, WORLD_W } from '../constants';
+import { ART, TILE, WALL_ROWS, WORLD_H, WORLD_W } from '../constants';
 import type { DayKey } from './DayCycle';
+import { ISO_WORLD_H, ISO_WORLD_W, toIso, type PerspectiveMode } from './Isometric';
 
 export type EmitKind = 'steam' | 'air';
 
@@ -34,6 +35,7 @@ interface Mote {
 
 /** Window shafts in world px, matching the baked wall art: motes gather here. */
 const SHAFTS = [16, 336, 656].map((x) => ({ x0: x * 2, x1: (x + 288) * 2, y0: 170, y1: 780 }));
+const ISO_WINDOWS: readonly [number, number][] = [[2, 19], [21, 39], [41, 58]];
 
 const DUST_COUNT = 56;
 const MAX_MOTES = 150;
@@ -48,6 +50,21 @@ const DUST_COLOR: Record<DayKey, number> = {
   night: 0xaec6ff,
 };
 
+function spawnDustPos(perspective: PerspectiveMode, atBottom: boolean): { x: number; y: number } {
+  if (perspective === 'isometric') {
+    const [tx0, tx1] = ISO_WINDOWS[Math.floor(Math.random() * ISO_WINDOWS.length)];
+    const tx = rnd(tx0, tx1);
+    const ty = atBottom ? rnd(WALL_ROWS + 4, WALL_ROWS + 9) : rnd(WALL_ROWS + 1, WALL_ROWS + 9);
+    const p = toIso(tx * TILE, ty * TILE);
+    return { x: p.x, y: p.y - rnd(0, 48) };
+  }
+  const shaft = SHAFTS[Math.floor(Math.random() * SHAFTS.length)];
+  return {
+    x: rnd(shaft.x0, shaft.x1),
+    y: atBottom ? shaft.y1 : rnd(shaft.y0, shaft.y1),
+  };
+}
+
 export class Particles {
   private layer = new Container();
   private g = new Graphics();
@@ -55,15 +72,36 @@ export class Particles {
   /** 0 hides the layer, 1 is the full budget. Set from measured frame time. */
   private quality = 1;
   private dayKey: DayKey = 'day';
+  private perspective: PerspectiveMode = 'topdown';
 
   constructor() {
     this.layer.eventMode = 'none';
     this.layer.addChild(this.g);
-    const shaft = SHAFTS[Math.floor(Math.random() * SHAFTS.length)];
     for (let i = 0; i < DUST_COUNT; i++) {
+      const pos = spawnDustPos(this.perspective, false);
       this.motes.push({
-        x: rnd(shaft.x0, shaft.x1),
-        y: rnd(shaft.y0, shaft.y1),
+        x: pos.x,
+        y: pos.y,
+        vx: rnd(-5, 5),
+        vy: rnd(-7, -2),
+        age: Math.random() * 9,
+        life: rnd(7, 14),
+        size: Math.random() < 0.35 ? 3 : 2,
+        kind: 'dust',
+      });
+    }
+  }
+
+  setPerspective(p: PerspectiveMode) {
+    if (this.perspective === p) return;
+    this.perspective = p;
+    this.motes = [];
+    const target = this.dustTarget();
+    for (let i = 0; i < target; i++) {
+      const pos = spawnDustPos(this.perspective, false);
+      this.motes.push({
+        x: pos.x,
+        y: pos.y,
         vx: rnd(-5, 5),
         vy: rnd(-7, -2),
         age: Math.random() * 9,
@@ -118,6 +156,8 @@ export class Particles {
 
   update(dt: number, spots: EmitSpot[]) {
     if (this.quality <= 0) return;
+    const maxW = this.perspective === 'isometric' ? ISO_WORLD_W : WORLD_W;
+    const maxH = this.perspective === 'isometric' ? ISO_WORLD_H : WORLD_H;
     // Emitter cadence is spread over the frame so a slow frame does not dump a
     // whole second of steam into one spot.
     for (const spot of spots) {
@@ -132,7 +172,7 @@ export class Particles {
       const rise = m.kind === 'steam' ? 0.55 : 1;
       m.x += m.vx * dt + (m.kind === 'dust' ? Math.sin((m.age + m.y) * 0.9) * 3 * dt : 0);
       m.y += m.vy * dt * rise;
-      if (m.kind === 'dust' && (m.y < 140 || m.x < 0 || m.x > WORLD_W || m.y > WORLD_H)) continue;
+      if (m.kind === 'dust' && (m.y < 140 || m.x < 0 || m.x > maxW || m.y > maxH)) continue;
       keep.push(m);
     }
     // A shrunken budget trims from the front; fresh dust refills below.
@@ -142,10 +182,10 @@ export class Particles {
     const dustTarget = this.dustTarget();
     let dust = keep.reduce((n, m) => n + (m.kind === 'dust' ? 1 : 0), 0);
     while (dust < dustTarget && keep.length < budget) {
-      const shaft = SHAFTS[Math.floor(Math.random() * SHAFTS.length)];
+      const pos = spawnDustPos(this.perspective, true);
       keep.push({
-        x: rnd(shaft.x0, shaft.x1),
-        y: shaft.y1,
+        x: pos.x,
+        y: pos.y,
         vx: rnd(-5, 5),
         vy: rnd(-7, -2),
         age: 0,

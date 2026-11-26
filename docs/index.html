@@ -257,10 +257,13 @@
               <h3 data-i18n="featureVisualTitle">Satu kantor, banyak cerita.</h3>
               <p data-i18n="featureVisualDescription">
                 Saksikan agent bergerak di antara workstation, lounge, ruang meeting berkaca 2.5D,
-                pantry, dan NOC. Semua digambar sebagai pixel art 32-bit resolusi tinggi: tile 16×16,
-                karakter 16×24 empat arah hadap, 5 tema lantai &amp; 6 varian tanaman, pencahayaan
-                malam Moody (Dark Ambient + Pools of Light dengan lampu interior), siklus
-                siang-malam, god ray, serta kontrol zoom 50%–300% dan navigasi cepat tiap ruangan.
+                pantry, dan NOC—baik dalam tampilan Top-Down (2D) maupun Isometrik (3D). Semua
+                digambar sebagai pixel art 32-bit resolusi tinggi: tile 16×16, 4 gaya karakter
+                (Office Worker, Executive Suit, Smart Casual, Classic Pixel), meja kerja lengkap
+                dengan monitor IDE, keyboard &amp; lampu sudut kompak, 5 tema lantai &amp; 6 varian
+                tanaman organik, label ruangan arsitektural, pencahayaan malam Moody (Dark Ambient +
+                Pools of Light), siklus siang-malam, god ray, serta kontrol zoom 50%–300% dan navigasi
+                cepat tiap ruangan.
               </p>
             </div>
           </article>
@@ -454,6 +457,20 @@
               </span>
             </button>
             <figcaption><span>07</span> <span data-i18n="galleryRoomNavCaption">Lompat ruangan 125% &amp; sorotan target</span></figcaption>
+          </figure>
+          <figure class="gallery-card">
+            <button class="gallery-preview-trigger" type="button" aria-haspopup="dialog">
+              <img
+                src="./assets/isometric-overview.png"
+                alt="Perspektif Isometrik 3D penuh dengan label ruangan, tanaman organik, monitor dan keyboard meja kerja"
+                data-i18n-alt="galleryIsometricAlt"
+                loading="lazy"
+              />
+              <span class="gallery-preview-indicator" aria-hidden="true">
+                <i class="fa-solid fa-magnifying-glass-plus"></i>
+              </span>
+            </button>
+            <figcaption><span>08</span> <span data-i18n="galleryIsometricCaption">Perspektif Isometrik (3D) menyeluruh</span></figcaption>
           </figure>
         </div>
         <dialog
@@ -799,7 +816,7 @@
           featureVisualIndex: '01 / VISUALISASI',
           featureVisualTitle: 'Satu kantor, banyak cerita.',
           featureVisualDescription:
-            'Saksikan agent bergerak di antara workstation, lounge, ruang meeting berkaca 2.5D, pantry, dan NOC. Semua digambar sebagai pixel art 32-bit resolusi tinggi: tile 16×16, karakter 16×24 empat arah hadap, 5 tema lantai & 6 varian tanaman, pencahayaan malam Moody (Dark Ambient + Pools of Light dengan lampu interior), siklus siang-malam, god ray, serta kontrol zoom 50%–300% dan navigasi cepat tiap ruangan.',
+            'Saksikan agent bergerak di antara workstation, lounge, ruang meeting berkaca 2.5D, pantry, dan NOC—baik dalam tampilan Top-Down (2D) maupun Isometrik (3D). Semua digambar sebagai pixel art 32-bit resolusi tinggi: tile 16×16, 4 gaya karakter (Office Worker, Executive Suit, Smart Casual, Classic Pixel), meja kerja lengkap dengan monitor IDE, keyboard & lampu sudut kompak, 5 tema lantai & 6 varian tanaman organik, label ruangan arsitektural, pencahayaan malam Moody (Dark Ambient + Pools of Light), siklus siang-malam, god ray, serta kontrol zoom 50%–300% dan navigasi cepat tiap ruangan.',
           featureContextIndex: '02 / KONTEKS',
           featureContextTitle: 'Tahu apa yang sedang terjadi.',
           phasePrefix: 'Fase',
@@ -827,7 +844,7 @@
           galleryLabel: 'Galeri kantor',
           galleryEyebrow: 'DI DALAM KANTOR',
           galleryTitle: 'Dibuat untuk dilihat sekilas.',
-          galleryIntro: 'Navigasi ruangan cepat, pencahayaan dinamis, kustomisasi interior, dan detail pixel-art.',
+          galleryIntro: 'Perspektif 2D & Isometrik 3D, navigasi ruangan cepat, pencahayaan dinamis, kustomisasi karakter & interior, serta detail pixel-art.',
           galleryOverviewAlt: 'Pemandangan penuh kantor virtual dengan workstation, lounge, ruang meeting kaca 2.5D, pantry, dan area NOC',
           galleryOverviewCaption: 'Satu kantor yang terus bergerak',
           gallerySidebarAlt: 'Panel aktivitas tim, avatar profil, dan tautan navigasi',
@@ -836,12 +853,14 @@
           galleryInfoCaption: 'Detail & Follow saat dibutuhkan',
           galleryAgentAlt: 'Tampilan penuh kantor dengan agent terpilih dan panel info di bawah',
           galleryAgentCaption: 'Fokus agent dalam konteks ruangan',
-          galleryNightAlt: 'Suasana malam dengan pencahayaan Moody Dark Ambient, Pools of Light, dan lampu interior',
+          galleryNightAlt: 'Suasana malam isometrik dengan pencahayaan Moody Dark Ambient, Pools of Light, dan lampu interior',
           galleryNightCaption: 'Moody night lighting & pool of light',
-          gallerySettingsAlt: 'Menu Settings terbuka dengan pilihan tema lantai Herringbone, varian tanaman, atmosfer, dan font',
-          gallerySettingsCaption: 'Kustomisasi lantai, tanaman & atmosfer',
+          gallerySettingsAlt: 'Menu Settings terbuka dengan pilihan tema lantai Herringbone, tanaman organik, gaya karakter, perspektif isometrik, atmosfer Dusk, dan font Geist Pixel',
+          gallerySettingsCaption: 'Kustomisasi lantai, karakter, perspektif & atmosfer',
           galleryRoomNavAlt: 'Navigasi cepat ke Meeting Room pada zoom 125% dengan kotak sorotan berkedip',
           galleryRoomNavCaption: 'Lompat ruangan 125% & sorotan target',
+          galleryIsometricAlt: 'Perspektif Isometrik 3D penuh dengan label ruangan, tanaman organik, monitor dan keyboard meja kerja',
+          galleryIsometricCaption: 'Perspektif Isometrik (3D) menyeluruh',
           galleryNote: 'Cuplikan visual menggunakan roster demo, bukan data live.',
           galleryPreviewClose: 'Tutup pratinjau gambar',
           galleryPreviewPrevious: 'Gambar sebelumnya',
@@ -948,7 +967,7 @@
           featureVisualIndex: '01 / VISUALIZATION',
           featureVisualTitle: 'One office, many stories.',
           featureVisualDescription:
-            'Watch agents move between workstations, the lounge, 2.5D glass meeting room, pantry, and NOC. Drawn as 32-bit high-resolution pixel art: 16×16 tiles, 16×24 characters with four native facings, 5 selectable floor styles & 6 plant variants, Moody Night Lighting (Dark Ambient + Pools of Light with interior lamps), day-night cycle, god rays, 50%–300% zoom, and room quick-jump navigation.',
+            'Watch agents move between workstations, the lounge, 2.5D glass meeting room, pantry, and NOC—in either Top-Down (2D) or Isometric (3D) perspective. Drawn as 32-bit high-resolution pixel art: 16×16 tiles, 4 selectable character styles (Office Worker, Executive Suit, Smart Casual, Classic Pixel), upgraded desks with IDE monitors, keyboards & compact corner lamps, 5 floor styles & 6 organic botanical plant variants, architectural room plates, Moody Night Lighting (Dark Ambient + Pools of Light), day-night cycle, god rays, 50%–300% zoom, and room quick-jump navigation.',
           featureContextIndex: '02 / CONTEXT',
           featureContextTitle: 'Know what’s happening.',
           phasePrefix: 'Phases',
@@ -976,7 +995,7 @@
           galleryLabel: 'Office gallery',
           galleryEyebrow: 'INSIDE THE OFFICE',
           galleryTitle: 'A closer look.',
-          galleryIntro: 'Room quick-jump navigation, dynamic lighting, interior customization, and pixel-art details.',
+          galleryIntro: '2D & Isometric 3D perspectives, room quick-jump navigation, dynamic lighting, character & interior customization, and pixel-art details.',
           galleryOverviewAlt: 'Full view of the virtual office with workstations, lounge, 2.5D glass meeting room, pantry, and NOC area',
           galleryOverviewCaption: 'One office in motion',
           gallerySidebarAlt: 'Team activity panel, profile avatar, and footer navigation links',
@@ -985,12 +1004,14 @@
           galleryInfoCaption: 'Details & Follow when you need them',
           galleryAgentAlt: 'Full office stage with a selected agent and its bottom info strip',
           galleryAgentCaption: 'Focused agent in office context',
-          galleryNightAlt: 'Night atmosphere featuring Moody Dark Ambient lighting, Pools of Light, and interior lamps',
+          galleryNightAlt: 'Isometric night atmosphere featuring Moody Dark Ambient lighting, Pools of Light, and interior lamps',
           galleryNightCaption: 'Moody night lighting & pools of light',
-          gallerySettingsAlt: 'Settings drawer showing Herringbone floor style, plant variants, atmosphere, and font options',
-          gallerySettingsCaption: 'Custom floors, plants & atmosphere',
+          gallerySettingsAlt: 'Settings drawer showing Herringbone floor style, organic plants, Executive Suit character style, Isometric perspective, Dusk atmosphere, and Geist Pixel font',
+          gallerySettingsCaption: 'Custom floors, characters, perspective & atmosphere',
           galleryRoomNavAlt: 'Quick-jump to the Meeting Room at 125% zoom with the slow-flashing target highlight box',
           galleryRoomNavCaption: '125% room jump & target highlight',
+          galleryIsometricAlt: 'Full Isometric 3D perspective showing room plates, organic plants, workstation monitors and keyboards',
+          galleryIsometricCaption: 'Full Isometric (3D) perspective',
           galleryNote: 'Screenshots show a demo roster, not live data.',
           galleryPreviewClose: 'Close image preview',
           galleryPreviewPrevious: 'Previous image',

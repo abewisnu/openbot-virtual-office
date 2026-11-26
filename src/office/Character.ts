@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { DENSITY, PROP, PROP_SCALE, CHAR_SPEED, type Dir } from '../constants';
-import { CHAR_H, CHAR_IDLE_FRAMES, CHAR_SIT_DOWN_H, CHAR_SIT_FRAMES, CHAR_WALK_FRAMES, type CharFrames } from './AssetGenerator';
+import { CHAR_H, CHAR_ISO_SIT_H, CHAR_ISO_SIT_SEAT_Y, CHAR_SIT_DOWN_H, type CharFrames } from './AssetGenerator';
+import { isoSeatOffset, type PerspectiveMode } from './Isometric';
 import type { Seat } from './Layout';
 import type { Status } from '../types';
 
@@ -64,9 +65,15 @@ export class Character {
   private pendingSeat: Seat | null = null; private pendingFacing: Dir | null = null;
   appliedStatus: Status | null = null; changeIn = 20; wanderTimer = 3;
   talking = false; typing = false;
-  private anim = 0; private frame = 0; private bubbleOn = false; private bubbleT = 1;
+  private anim = Math.random() * 12;
+  private frame = 0;
+  private typingStep = 0.42 + Math.random() * 0.24;
+  private idleStep = 0.34 + Math.random() * 0.10;
+  private bubbleOn = false;
+  private bubbleT = 1;
   /** `prefers-reduced-motion`: hold idle poses still and drop decorative bob. */
   private calm = false;
+  private perspective: PerspectiveMode = 'topdown';
   private name: string;
 
   private labelText: Text;
@@ -120,6 +127,11 @@ export class Character {
       this.resizePill();
     }
   }
+  /** Swap sprite frames (e.g. Character style in Settings) without touching pose or simulation state. */
+  setFrames(frames: CharFrames) {
+    this.frames = frames;
+    this.refresh();
+  }
   setSelected(v: boolean) { this.ring.visible = v; }
   /** Pointer feedback only; the selection ring still owns the click state. */
   setHovered(v: boolean) { this.hoverRing.visible = v && !this.ring.visible; }
@@ -129,6 +141,11 @@ export class Character {
    * animates for its own sake.
    */
   setCalm(v: boolean) { this.calm = v; }
+  setPerspective(p: PerspectiveMode) {
+    if (this.perspective === p) return;
+    this.perspective = p;
+    this.refresh();
+  }
   placeAt(p: Vec, facing: Dir) { this.x = p.x; this.y = p.y; this.facing = facing; this.state = 'idle'; this.path = []; this.seat = null; this.wanderTimer = 2 + Math.random() * 4; }
   sitAt(seat: Seat) { this.x = seat.pos.x; this.y = seat.pos.y; this.seat = seat; this.state = 'sit'; this.facing = seat.facing; this.path = []; }
   walkTo(pts: Vec[], seat: Seat | null, facing?: Dir) {
@@ -147,9 +164,30 @@ export class Character {
       if (d > 0.01) this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
       if (d <= step) { this.x = t.x; this.y = t.y; this.path.shift(); if (!this.path.length) this.arrive(); }
       else { this.x += (dx / d) * step; this.y += (dy / d) * step; }
-      this.frame = Math.floor(this.anim / 0.11) % CHAR_WALK_FRAMES;
-    } else if (this.state === 'sit') this.frame = this.typing && !this.calm ? Math.floor(this.anim / 0.22) % CHAR_SIT_FRAMES : 0;
-    else this.frame = this.calm ? 0 : Math.floor(this.anim / 0.32) % CHAR_IDLE_FRAMES;
+      const walkSet = this.perspective === 'isometric' && this.frames.walkIso ? this.frames.walkIso : this.frames.walk;
+      const walkLen = walkSet[this.facing].length;
+      const stepSec = walkLen >= 8 ? 0.08 : 0.11;
+      this.frame = Math.floor(this.anim / stepSec) % walkLen;
+    } else if (this.state === 'sit') {
+      const sitSet = this.perspective === 'isometric' && this.frames.sitIso ? this.frames.sitIso : this.frames.sit;
+      const sitArr =
+        this.seat?.facing === 'up'
+          ? sitSet.up
+          : this.seat?.zOffset === 0 && sitSet.tableDown
+            ? sitSet.tableDown
+            : sitSet.down;
+      if (this.typing && !this.calm) {
+        const beat = Math.floor(this.anim / this.typingStep);
+        // Subtle pause beat (rest hands every 6th beat) for a relaxed natural cadence
+        this.frame = beat % 6 === 5 ? 0 : beat % sitArr.length;
+      } else {
+        this.frame = 0;
+      }
+    } else {
+      const idleSet = this.perspective === 'isometric' && this.frames.idleIso ? this.frames.idleIso : this.frames.idle;
+      const idleLen = idleSet[this.facing].length;
+      this.frame = this.calm ? 0 : Math.floor(this.anim / this.idleStep) % idleLen;
+    }
     // A breathing selection ring reads as "alive and picked" without needing a
     // second colour next to the status dot.
     if (this.ring.visible) this.ring.alpha = this.calm ? 1 : 0.72 + Math.sin(this.anim * 4) * 0.28;
@@ -178,15 +216,40 @@ export class Character {
   }
   private refresh() {
     const f = this.frames;
-    let tex: Texture;
-    if (this.state === 'sit' && this.seat) tex = this.seat.facing === 'up' ? f.sit.up[this.frame] : f.sit.down[this.frame];
-    else tex = this.state === 'walk' ? f.walk[this.facing][this.frame] : f.idle[this.facing][this.frame];
-    this.sprite.texture = tex;
     const sitting = this.state === 'sit' && !!this.seat;
-    this.sprite.anchor.set(0.5, sitting && this.seat!.facing === 'down' ? CHAR_H / CHAR_SIT_DOWN_H : 1);
+    const isoSit = sitting && this.perspective === 'isometric' && !!f.sitIso;
+    let tex: Texture;
+    let useTableDown = false;
+    if (sitting) {
+      const sitSet = isoSit ? f.sitIso! : f.sit;
+      useTableDown = this.seat!.facing === 'down' && this.seat!.zOffset === 0 && !!sitSet.tableDown;
+      const arr = this.seat!.facing === 'up' ? sitSet.up : useTableDown ? sitSet.tableDown! : sitSet.down;
+      tex = arr[this.frame % arr.length];
+    } else {
+      const iso = this.perspective === 'isometric';
+      const set =
+        this.state === 'walk'
+          ? (iso && f.walkIso ? f.walkIso : f.walk)
+          : (iso && f.idleIso ? f.idleIso : f.idle);
+      const arr = set[this.facing];
+      tex = arr[this.frame % arr.length];
+    }
+    this.sprite.texture = tex;
+    const seatLift = isoSit ? isoSeatOffset(this.seat!).lift : 0;
+    this.sprite.anchor.set(
+      0.5,
+      isoSit
+        ? CHAR_ISO_SIT_SEAT_Y / CHAR_ISO_SIT_H
+        : sitting && this.seat!.facing === 'down' && !useTableDown
+          ? CHAR_H / CHAR_SIT_DOWN_H
+          : 1,
+    );
+    this.sprite.position.set(0, -seatLift);
     this.sprite.scale.set(PROP / DENSITY);
     this.container.position.set(Math.round(this.x), Math.round(this.y));
-    this.container.zIndex = this.y + (sitting ? this.seat!.zOffset : 0);
+    if (this.perspective !== 'isometric') {
+      this.container.zIndex = this.y + (sitting ? this.seat!.zOffset : 0);
+    }
     this.shadow.visible = !sitting;
     const lift = this.tagLift();
     this.tag.position.set(Math.round(this.x), Math.round(this.y - lift * PROP_SCALE));
@@ -196,5 +259,9 @@ export class Character {
     // clearance over the agent's head instead of landing on the chair.
     const bubbleBase = lift < 0 ? (lift - 74) * PROP_SCALE : -10 * PROP_SCALE;
     this.bubble.y = bubbleBase + (this.calm ? 0 : Math.sin(this.anim * 6) * 1.5);
+    if (seatLift > 0) {
+      if (lift > 0) this.tag.y -= seatLift;
+      else this.bubble.y -= seatLift;
+    }
   }
 }

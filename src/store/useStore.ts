@@ -5,13 +5,24 @@ import { STATUS_LABEL } from '../constants';
 import { fetchAgentProfilesAsync, closeOpenBotDbAsync, shirtColorFor } from '../data/openbotSource';
 import type { ThemeMode } from '../theme';
 import type { DaylightMode } from '../office/DayCycle';
-import { FLOOR_STYLES, PLANT_STYLES, type FloorStyle, type PlantStyle } from '../office/AssetGenerator';
+import { CHARACTER_STYLES, FLOOR_STYLES, PLANT_STYLES, type CharacterStyle, type FloorStyle, type PlantStyle } from '../office/AssetGenerator';
+import { PERSPECTIVE_MODES, type PerspectiveMode } from '../office/Isometric';
 import { resolveSource, type SourceState } from './sourcePolicy';
 import { mockEmployees } from '../data/mockEmployees';
 
+const CHARACTER_KEY = 'ovo-character';
 const FLOOR_KEY = 'ovo-floor';
 const PLANT_KEY = 'ovo-plant';
+const PERSPECTIVE_KEY = 'ovo-perspective';
 const MOODY_LIGHTING_KEY = 'ovo-moody-lighting';
+function readStoredCharacter(): CharacterStyle {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(CHARACTER_KEY);
+    return raw && CHARACTER_STYLES.includes(raw as CharacterStyle) ? (raw as CharacterStyle) : 'human';
+  } catch {
+    return 'human';
+  }
+}
 function readStoredFloor(): FloorStyle {
   try {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(FLOOR_KEY);
@@ -26,6 +37,14 @@ function readStoredPlant(): PlantStyle {
     return raw && PLANT_STYLES.includes(raw as PlantStyle) ? (raw as PlantStyle) : 'classic';
   } catch {
     return 'classic';
+  }
+}
+function readStoredPerspective(): PerspectiveMode {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(PERSPECTIVE_KEY);
+    return raw && PERSPECTIVE_MODES.includes(raw as PerspectiveMode) ? (raw as PerspectiveMode) : 'topdown';
+  } catch {
+    return 'topdown';
   }
 }
 function readStoredMoodyLighting(): boolean {
@@ -79,6 +98,10 @@ interface State {
   floorStyle: FloorStyle;
   /** Office plant variant chosen in Settings. */
   plantStyle: PlantStyle;
+  /** Character visual style chosen in Settings. */
+  characterStyle: CharacterStyle;
+  /** Camera/room projection perspective chosen in Settings. */
+  perspective: PerspectiveMode;
   /** Keep camera centered on the selected agent until user pans manually. */
   followSelected: boolean;
   /** One-shot camera glide target (room quick-jump or agent center). */
@@ -109,6 +132,8 @@ interface State {
   setMoodyLighting: (v: boolean) => void;
   setFloorStyle: (f: FloorStyle) => void;
   setPlantStyle: (p: PlantStyle) => void;
+  setCharacterStyle: (c: CharacterStyle) => void;
+  setPerspective: (p: PerspectiveMode) => void;
   setHelp: (v: boolean) => void;
   setSettings: (v: boolean) => void;
   setExited: (v: boolean) => void;
@@ -159,6 +184,8 @@ export const useStore = create<State>((set, get) => ({
   moodyLighting: readStoredMoodyLighting(),
   floorStyle: readStoredFloor(),
   plantStyle: readStoredPlant(),
+  characterStyle: readStoredCharacter(),
+  perspective: readStoredPerspective(),
   followSelected: false,
   cameraTarget: null,
   zoomPercent: 75,
@@ -180,7 +207,15 @@ export const useStore = create<State>((set, get) => ({
     if (!emp || emp.status === status) return;
     const notice = { id: ++nid, ts: Date.now(), text: `${emp.name} → ${STATUS_LABEL[status]}` };
     set((s) => ({
-      employees: s.employees.map((x) => (x.id === id ? { ...x, status } : x)),
+      employees: s.employees.map((x) =>
+        x.id === id
+          ? {
+              ...x,
+              status,
+              phase: s.source.source === 'mock' ? (status === 'working' ? 'working' : 'idle') : x.phase,
+            }
+          : x,
+      ),
       notices: [...s.notices, notice].slice(-6),
     }));
   },
@@ -212,6 +247,22 @@ export const useStore = create<State>((set, get) => ({
       /* ignore unavailable storage */
     }
     set({ plantStyle });
+  },
+  setCharacterStyle: (characterStyle) => {
+    try {
+      localStorage.setItem(CHARACTER_KEY, characterStyle);
+    } catch {
+      /* ignore unavailable storage */
+    }
+    set({ characterStyle });
+  },
+  setPerspective: (perspective) => {
+    try {
+      localStorage.setItem(PERSPECTIVE_KEY, perspective);
+    } catch {
+      /* ignore unavailable storage */
+    }
+    set({ perspective });
   },
   setHelp: (helpOpen) => set({ helpOpen }),
   setSettings: (settingsOpen) => set({ settingsOpen }),

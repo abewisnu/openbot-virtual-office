@@ -1,15 +1,17 @@
 # OpenBot Virtual Office (OVO) — Implementation Guide
 
-`OpenBot Virtual Office`, shortened to **OVO**, visualises OpenBot's ongoing work as a 2D pixel-art
-office. It is an **observer**: no chat, no instruction box, no way to command an agent. Tasks are
-given in OpenBot; OVO only renders the result.
+`OpenBot Virtual Office`, shortened to **OVO**, visualises OpenBot's ongoing work as a 2D /
+2.5D isometric pixel-art office. It is an **observer**: no chat, no instruction box, no way to
+command an agent. Tasks are given in OpenBot; OVO only renders the result.
 
 How the shipped code turns the OpenBot database into the pixel office, file by file, so a
 change can be made without guessing. Contract details: `OPENBOT_OFFICE_API.md`. Process and
 operations: `OPENBOT_OFFICE_RUNTIME.md`.
 
-**Status of record (2026-11-17):** one endpoint (`GET /api/agents`), served by the Vite
-dev-only plugin. No production server, no `/health`, no ETag, no folder grouping.
+**Status of record (2026-11-26):** three OpenBot read-only endpoints (`/api/agents`,
+`/api/office-avatar`, `/api/office-profile`) served by both Vite dev/preview (`vite-plugin-openbot.ts`)
+and the production Node server (`server.ts`, which also serves `/healthz` and `dist/`). Supports
+Top-Down (2D) & Isometric (3D) perspectives, 4 character styles, 5 floor styles, and 6 plant styles.
 
 ---
 
@@ -59,17 +61,20 @@ The browser never holds a DB path, a credential, or SQL. It knows one URL and on
 | `server.ts` | Lightweight production Node server (`npm start` / Docker) serving `dist/`, OpenBot APIs, and `/healthz` on `PORT` | production serving or health probe changes |
 | `Dockerfile` / `docker-compose.yml` | Multi-stage `node:22-alpine` image (`dist-server/server.mjs` + minimal `better-sqlite3`) and `.env` `PORT` Compose setup | container build or deployment changes |
 | `scripts/verify-openbot-source.mjs` | Pins the SQL queries to `readonly` and the phase windows | the SQL or window constants change |
-| `src/store/useStore.ts` | `toEmployee`, `statusForPhase`, `startPolling` / `stopPolling`, mock fallback, camera/zoom & persisted Settings state (`floorStyle`, `plantStyle`, `moodyLighting`) | state, polling, or settings changes |
+| `src/store/useStore.ts` | `toEmployee`, `statusForPhase`, `startPolling` / `stopPolling`, mock fallback, camera/zoom & persisted Settings state (`floorStyle`, `plantStyle`, `characterStyle`, `perspective`, `moodyLighting`) | state, polling, or settings changes |
 | `src/data/mockEmployees.ts` | fallback roster | the demo scene changes |
 | `src/constants.ts` | `PHASE_COLORS`, `PHASE_LABEL`, `ACTIVITY_LABEL`, `ZOOM_STEPS` (`0.50x–3x`), `badgeFor`, `shirtColorFor` | colours, zoom steps, or labels change |
-| `src/office/AssetGenerator.ts` | 32-bit pixel-art textures, 5 floor styles, 6 plant variants, `lampOn`/`lampOff` fixtures, 2.5D glass partitions | sprite or material textures change |
-| `src/office/World.ts` | `assign`, `owesDesk`, dynamic `rebuildLayout` (12–24 desks), desk seats, typing, `setDot`, hover tooltip + selection, room jump + 3 s highlight, pose persistence (`ovo-agent-poses`), `bindMotion`, `tuneParticles` | behaviour, movement, lighting sync, or performance policy changes |
-| `src/office/Character.ts` | sprite, idle/walk/sit + typing frames, four native facings, selection and hover rings, `setCalm` | character animation changes |
+| `src/office/AssetGenerator.ts` | 32-bit pixel-art 2D textures: 5 floor styles, 6 botanical plant variants, 4 character styles, workstation keyboards/monitors/lamps, `lampOn`/`lampOff`, 2.5D glass partitions | 2D sprite or material textures change |
+| `src/office/Isometric.ts` | 2:1 isometric tile transforms (`toIso`, `toIsoWall`, `fromIso`), bounding footprints, DAG topological depth sorting (`sortIsoOrder`), `PerspectiveMode` | isometric projection or depth sorting changes |
+| `src/office/IsometricAssets.ts` | Dedicated 2:1 pixel-art isometric sprites, tiles, walls, partitions, planters, workstations, sit/walk/idle character frames, and rack LEDs | isometric sprite rendering changes |
+| `src/office/World.ts` | `assign`, `owesDesk`, dynamic `rebuildLayout` (12–24 desks), perspective switching (`applyPerspective`), desk seats, architectural room plates, typing, `setDot`, hover tooltip + selection, room jump + 3 s highlight, pose persistence (`ovo-agent-poses`), `bindMotion`, `tuneParticles` | behaviour, movement, lighting sync, or performance policy changes |
+| `src/office/Character.ts` | sprite, desynchronized typing/idle cadences, walk/sit frames (2D & Isometric), selection and hover rings, `setCalm` | character animation changes |
 | `src/office/Layout.ts` | `buildLayout(deskCount)` (12–24 desks, `4×3–6` bays at 5-tile row pitch), seats `WS-01`..`WS-24`, room partitions, lamps & plants | office geometry changes |
 | `src/office/DayCycle.ts` | pure daylight curve, seven keyframes → `{ key, night, tint, tintAlpha, rayScale, ambientDark }`, `daylightForMode()` | the day-night schedule changes |
 | `src/office/Particles.ts` | dust motes in the window shafts, steam/air emitters (`coffeeTable`, `dispenser`, `crac`), `MAX_MOTES` cap, `setQuality` budget scale | particle density or emitter kinds change |
 | `src/office/Atmosphere.ts` | Bayer-dithered god rays, floor light pools, emissive local pools, Low-Key dark ambient veil & Pool-of-Light cutouts (`moodyLighting`), `setCalm` | the atmospheric pass changes |
-| `src/components/HUD.tsx` | sidebar phase counts and expandable rows, Settings (`Theme`, `Atmosphere`, `Moody night lighting`, `Floor style`, `Plant style`, `Sidebar font`), top-right room quick-jump & zoom toolbar, hover tooltip | sidebar or toolbar changes |
+| `src/office/Lamp.ts` | Pure `deskLampLitFor(phase, seated)` — workstation desk lamp glows only for seated `ready`/`working` agents | desk lamp gating rules change |
+| `src/components/HUD.tsx` | sidebar phase counts and expandable rows, Settings (`Theme`, `Atmosphere`, `Moody night lighting`, `Floor style`, `Plant style`, `Character`, `Perspective`, `Sidebar font`), top-right room quick-jump & zoom toolbar, hover tooltip | sidebar or toolbar changes |
 | `src/components/CharacterInfo.tsx` | detail panel: dot, phase label, activity note, `Follow` toggle | panel changes |
 | `src/store/sourcePolicy.ts` | Pure roster-source policy: `resolveSource()` maps each fetch outcome to `{ employees, source }` — `pending` first, then `openbot`, then `mock` only when a fetch fails with nothing to keep | roster source changes |
 | `src/office/Avatar.ts` | Pure avatar recipe: `stableIndex()` + `avatarSpec()` from `avatarSeed`, `agentId`, `avatarHue`/`avatarColor`; per-theme 3:1 contrast clamps | the face or tint recipe changes |
@@ -267,7 +272,7 @@ still renders, so **the source badge must be checked before believing the screen
 | Payload shape | exactly 10 keys per agent, no `provider`/`model`/`threadId` | `curl -s ... \| python3 -m json.tool` |
 | `POST /api/agents` | `405` + `Allow: GET, HEAD` | `curl -X POST -w '%{http_code}'` |
 | `Host: evil.example` | `421` | `curl -H 'Host: evil.example'` |
-| `GET /health` | `200 text/html` — SPA fallback, **not** a health check | `curl -sI /health` |
+| `GET /healthz` | `200 application/json` (`{"ok":true}`) on `server.ts`; SPA fallback under Vite dev | `curl -s .../healthz` |
 | `GET /api/office` | `200 text/html` — not implemented | `curl -sI /api/office` |
 | Preview server | `/api/agents` → `200 text/html`, UI shows mock | `npm run preview`, then curl |
 | DB missing | endpoint `500 { error: 'Agent data unavailable' }`, no path in body | set a bad `OPENBOT_DB_PATH` |

@@ -1,8 +1,8 @@
 # OpenBot Virtual Office (OVO) — Runtime & Operations (as implemented)
 
-`OpenBot Virtual Office`, shortened to **OVO**, visualises OpenBot's ongoing work as a 2D pixel-art
-office. It is an **observer**: no chat, no instruction box, no way to command an agent. Tasks are
-given in OpenBot; OVO only renders the result.
+`OpenBot Virtual Office`, shortened to **OVO**, visualises OpenBot's ongoing work as a 2D /
+2.5D isometric pixel-art office. It is an **observer**: no chat, no instruction box, no way to
+command an agent. Tasks are given in OpenBot; OVO only renders the result.
 
 How the app runs today: process topology, ports, data access, polling, environment
 variables, verification and failure modes.
@@ -336,16 +336,15 @@ parses as a JSON array and `Content-Type` is `application/json`.
 
 | Gap | Impact |
 |---|---|
-| No production server | `preview` and static hosts have no API; the UI falls back to mock |
-| No `/health` | health must be inferred from `/api/agents` |
+| Static-only hosting (`gh-pages`) | static hosts without Node have no `/api/agents`; the UI falls back to mock |
 | No ETag / `304` / gzip | full body every 3 s |
-| No supervisor | outages persist until a manual restart; supervision was declined |
+| No supervisor | outages persist until a manual restart (or Docker `restart: unless-stopped`) |
 | No offline indicator | a failed fetch looks like a live office with mock data |
 | `SESSION_STALE_MS = 30 min` | a quiet roster reads `idle`, board looks empty |
 | `starting` phase never produced | no agent rooms in it today; the render path (Lounge confinement) is ready but unexercised by live data |
 | `restarting` Lounge placement | `restarting` needs a `%restart%` thread activity, so the Lounge pen was verified with a temporary phase override, never from live data |
-| Roster > 16 agents | desks are capped at 16, so agents start sharing |
-| No auth | the loopback bind is the entire boundary |
+| Roster > 24 agents | `clampDeskCount()` dynamically scales between 12 and 24 desks (`4×3–6` bays), beyond 24 agents share |
+| No auth | the loopback/`ALLOWED_HOSTS` boundary is the entire access control |
 
 Not gaps — deliberate scope: there is no chat, no instruction box and no task-sending endpoint.
 OVO observes OpenBot; instructions are authored in OpenBot itself.

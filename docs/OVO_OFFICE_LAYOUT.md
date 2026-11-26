@@ -54,12 +54,19 @@ when **Moody night lighting** is active at Dusk/Night:
   the Workstation entrance corner `(33, 7)`.
 - **`wallSconce`**: North corridor wall pillar (`x: 1280, y: 124`) and NOC partition transom
   (`x: 128` and `x: 352` at `y: 970`).
-- **`deskLamp`**: One per workstation desk, mounted on the desk corner without adding floor collision.
+- **`deskLamp`**: One per workstation desk, compactly mounted on the outer-right desk corner
+  without adding floor collision and leaving the monitor clear.
   Every seat carries its lamp's `seatId` (`WS-nn`), so the light follows the agent rather than the
   room: while **Moody night lighting** is active at Dusk/Night, a desk lamp is lit only when a
   `ready` or `working` agent is physically seated at that desk. Empty, unstaffed, `idle`, `blocked`,
   `starting`, `restarting` and `stopped` desks stay dark, because a reserved seat is not an occupant.
   Floor lamps and wall sconces are ambient fixtures and stay lit with the option enabled.
+- **Workstation ergonomics & plants**: Each workstation desk includes a proportional ~16:10
+  dark-mode IDE display, a scaled keyboard, a mouse, and an outer-corner `deskLamp`; seated
+  agents tuck behind low-collar `chairUp` backrests and `tableDown` desk rims. Decorative planters
+  use tapered terracotta/ceramic pots and organic foliage silhouettes across all selectable
+  botanical styles (`Classic Bush`, `Monstera`, `Areca Palm`, `Zen Bonsai`, `Desert Cactus`, and
+  `Assorted Mix`).
 
 ## NOC — Network Operations Centre
 
@@ -114,25 +121,37 @@ unchanged.
 
 ## Room Plates
 
-`ROOM_LABELS` in `Layout.ts`: each is 14 px tall and centred on its tile, so
-`ensureRoomLabelsClear()` only checks that one row — a plate may sit on the bottom row of a rug
-even when the table or a plant occupies the row above. Positions: WORKSTATIONS on row 6
-(directly under the window band, centred on the third window), PANTRY & STORAGE on row 27
-(bottom rug row), MEETING ROOM on row 17 (bottom rug row), NOC on (7,33) in the open lane
-between the rack sprites (end x 192) and the CRAC (starts x 256). `roomLabelLayer` is added
-**after** `sortLayer`, so no plate can be hidden behind a tall prop.
+`ROOM_LABELS` in `Layout.ts` establishes the logical tile anchors checked by
+`ensureRoomLabelsClear()` (WORKSTATIONS row 6, PANTRY & STORAGE row 27, MEETING ROOM row 17, NOC
+`(7, 33)`). At render time, `World.roomLabelPosition()` places the brass-bordered architectural
+nameplates on clean wall or open-floor surfaces in both **Top-Down (2D)** and **Isometric (3D)** so
+no nameplate covers furniture, rugs, or equipment:
+
+- **WORKSTATIONS**: mounted flush on the upper north corridor wall dado beneath the window band
+  (`(48.5, 4.7)` in Top-Down; aligned along the north-east wall slope `atan2(0.5, 1)` in
+  Isometric).
+- **LOUNGE**: placed on open oak floor in front of the lounge rug and loveseats at `(7.0, 14.4)`.
+- **MEETING ROOM**: centred on the open oak floor directly below the row-20 bottom glass partition
+  (`(25.0, 21.55)` Top-Down / `(25.0, 21.65)` Isometric).
+- **PANTRY & STORAGE**: aligned vertically along the right edge of the dining carpet (`-90°` at
+  `(10.8, 24.75)` Top-Down, tilted `-atan2(0.5, 1)` parallel to the diamond rug edge at
+  `(10.9, 23.85)` Isometric).
+- **NOC**: centred in the open foreground raised-floor aisle in front of the server racks, CRAC,
+  and UPS (`(7.5, 38.0)`).
+
+`roomLabelLayer` is added **after** `sortLayer`, so no plate is hidden behind a tall prop.
 
 ## Monitor Rules
 
 A desk monitor lights up only if the agent is **already seated** on that chair (state `sit` on the
 same `seat`) and its `phase` is `working`, `ready` or `blocked`. The chair is reserved from the
 moment the agent starts walking, so an agent still walking to its desk = screen stays dark.
-`working` = screen **moving** (4 frames, code rows scroll one pixel per frame, caret moves, swap
-every 220 ms); `ready` = screen **still**; `blocked` = screen **grey with pause bars**, because the
-agent is parked in front of the computer until a human answers its prompt/approval or the usage
-limit resets — it stays there and starts typing again the moment the phase moves on.
+`working` = screen **moving** (4 frames, dark-mode syntax-highlighted code lines scroll and caret
+blinks, swap every 360 ms); `ready` = screen **still**; `blocked` = screen **grey with pause bars**,
+because the agent is parked in front of the computer until a human answers its prompt/approval or the
+usage limit resets — it stays there and starts typing again the moment the phase moves on.
 `idle`/`restarting`/`stopped` = dark screen
-(`World.ts` → `updateMonitors`, `AssetGenerator.ts` → `makeMonitor(mode, frame?)`).
+(`World.ts` → `updateMonitors`, `AssetGenerator.ts` / `IsometricAssets.ts`).
 
 ## Simulated Positions
 

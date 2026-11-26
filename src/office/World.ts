@@ -1,10 +1,10 @@
 import { Application, Container, Graphics, Sprite, Text, TextureStyle, type Texture } from 'pixi.js';
-import { ART, DEFAULT_ZOOM_INDEX, DENSITY, PROP, PROP_SCALE, RACK_BLINK_BASE, RACK_W, FOOT_OFFSET, TILE, WORLD_H, WORLD_W, ZOOM_STEPS, badgeFor, shirtColorFor, type Dir } from '../constants';
+import { ART, DEFAULT_ZOOM_INDEX, DENSITY, PROP, PROP_SCALE, RACK_BLINK_BASE, RACK_W, FOOT_OFFSET, TILE, WALL_ROWS, WORLD_H, WORLD_W, ZOOM_STEPS, badgeFor, shirtColorFor, type Dir } from '../constants';
 import type { Status, AgentPhase, Employee } from '../types';
 import { useStore, type RoomHighlightRect } from '../store/useStore';
-import { generateAssets, makeBackground, makeCharFrames, makeLook, makeRackLeds, rackBlinkRate, type Assets, type ConcretePlantStyle, type FloorStyle, type FurnitureType, type LampType, type Look, type PlantStyle, type RackLed } from './AssetGenerator';
+import { generateAssets, makeBackground, makeCharFrames, makeLook, makeRackLeds, rackBlinkRate, type Assets, type CharacterStyle, type CharFrames, type ConcretePlantStyle, type FloorStyle, type FurnitureType, type LampType, type Look, type PlantStyle, type RackLed } from './AssetGenerator';
 import { avatarSpec } from './Avatar';
-import { buildLayout, clampDeskCount, zoneName, type ChatSpot, type Layout, type RoomLabel, type Seat } from './Layout';
+import { buildLayout, clampDeskCount, zoneName, type ChatSpot, type FurnitureDef, type Layout, type RoomLabel, type Seat } from './Layout';
 import { isChattingSeat, isSocialSeat, isSocialZone, pickIdleSeat, pickIdleTile } from './Idle';
 import { isInLounge, staysInLounge } from './Lounge';
 import { Character, type Vec } from './Character';
@@ -14,6 +14,21 @@ import { findPath, type Tile } from './Pathfinder';
 import { Atmosphere, type EmissiveLight } from './Atmosphere';
 import { Particles, type EmitSpot } from './Particles';
 import { daylightAt, daylightForMode, type Daylight, type DaylightMode } from './DayCycle';
+import {
+  ISO_WORLD_H,
+  ISO_WORLD_W,
+  characterFootprint,
+  fromIso,
+  furnitureFootprint,
+  isoSeatOffset,
+  monitorFootprint,
+  sortIsoOrder,
+  toIso,
+  toIsoWall,
+  type IsoFootprint,
+  type PerspectiveMode,
+} from './Isometric';
+import { makeIsoAssets, makeIsoBackground, makeIsoRackLeds, type IsoAssets, type IsoSprite } from './IsometricAssets';
 
 const STATUSES: Status[] = ['working', 'working', 'working', 'meeting', 'chatting', 'break', 'idle'];
 /**
@@ -27,13 +42,12 @@ const SHELL: ReadonlySet<FurnitureType> = new Set<FurnitureType>([
 /** Workstation monitor: a bit denser than the props (1.25x), so the 16 x 14 art
  * screen covers ~2.5 of its 4-tile desk without towering over it. Textures hold
  * `DENSITY` texels per art px, so the draw scale divides it back out. */
-const MONITOR_SCALE = (PROP * 1.25) / DENSITY;
-/** Sprite footprint in screen px, kept next to the type so the hit test and the
- * layout padding can never drift from the drawn size. */
-const MONITOR_W = 16 * DENSITY * MONITOR_SCALE;
-const MONITOR_H = 14 * DENSITY * MONITOR_SCALE;
+const MONITOR_SCALE_2D = PROP / DENSITY;
+/** Sprite footprint in screen px for 2D hit-testing (16 x 14 art px at prop scale). */
+const MONITOR_W = 16 * DENSITY * MONITOR_SCALE_2D;
+const MONITOR_H = 15 * DENSITY * MONITOR_SCALE_2D;
 /** How long one animated monitor frame stays on screen (ms). */
-const MONITOR_FRAME_MS = 220;
+const MONITOR_FRAME_MS = 360;
 /** Last camera + selection, kept across reloads so the office reopens where it left off. */
 const VIEW_KEY = 'ovo-view';
 /** Last known poses for idle/break/lounge agents so page reloads preserve their spot. */
@@ -89,14 +103,18 @@ function saveAgentPoses(chars: Character[]) {
   }
 }
 
-function restoreView(): { cam: { x: number; y: number; zi: number } | null; selected: string | null } {
+const DEFAULT_ISO_FP: IsoFootprint = { x0: 0, x1: 0, y0: 0, y1: 0, zTie: 0 };
+
+function restoreView(): { cam: { x: number; y: number; zi: number } | null; p: PerspectiveMode | null; selected: string | null } {
   const selected = new URLSearchParams(location.search).get('agent');
   let cam: { x: number; y: number; zi: number } | null = null;
+  let p: PerspectiveMode | null = null;
   try {
     const raw = localStorage.getItem(VIEW_KEY);
     if (raw) {
       const v = JSON.parse(raw);
       const zi = num(v?.zi);
+      if (v?.p === 'topdown' || v?.p === 'isometric') p = v.p;
       if (zi !== null && zi >= 0 && zi < ZOOM_STEPS.length) {
         const x = num(v?.x);
         const y = num(v?.y);
@@ -110,14 +128,14 @@ function restoreView(): { cam: { x: number; y: number; zi: number } | null; sele
   } catch {
     /* corrupt or unavailable storage: fall back to the shipped view */
   }
-  return { cam, selected };
+  return { cam, p, selected };
 }
 
-function saveView(cam: { x: number; y: number; zi: number }) {
+function saveView(cam: { x: number; y: number; zi: number }, p: PerspectiveMode) {
   try {
     localStorage.setItem(
       VIEW_KEY,
-      JSON.stringify({ x: Math.round(cam.x), y: Math.round(cam.y), zi: cam.zi }),
+      JSON.stringify({ x: Math.round(cam.x), y: Math.round(cam.y), zi: cam.zi, p }),
     );
   } catch {
     /* quota or private mode: the office still works, it just forgets the view */
@@ -149,16 +167,32 @@ export class World {
   private floorStyle: FloorStyle = 'oak';
   /** Selected plant variant from Settings. */
   private plantStyle: PlantStyle = 'classic';
+  /** Selected character visual style from Settings. */
+  private characterStyle: CharacterStyle = 'human';
+  /** Selected room perspective from Settings (`topdown` or `isometric`). */
+  private perspective: PerspectiveMode = 'topdown';
   /** Whether Moody / Low-Key dark ambient + warm lamps are enabled in Settings. */
   private moodyLighting = true;
   private plantSprites: Sprite[] = [];
   /** Interior lamp sprites: ambient floor lamps/sconces plus per-desk lamps that keep their seat id. */
   private lampSprites: { type: LampType; sprite: Sprite; seatId?: string }[] = [];
+  /** All placed furniture entries so perspective switching can swap textures/anchors in place. */
+  private furnitureEntries: { def: FurnitureDef; sprite: Sprite }[] = [];
+  /** Room label containers paired with their logical label positions. */
+  private roomLabelItems: { label: RoomLabel; plate: Container }[] = [];
+  /** Footprints per `sortLayer` child used for topological isometric painter sorting. */
+  private isoFootprints = new WeakMap<Container, IsoFootprint>();
   /** Live daylight curve; recomputed from the clock each frame. */
   private daylight: Daylight = daylightAt(12);
   private background!: Sprite;
   /** Baked background per pass + floor style, so switching never rebuilds twice. */
   private backgroundCache = new Map<string, Texture>();
+  /** Baked isometric backgrounds per pass + floor style. */
+  private isoBackgroundCache = new Map<string, Texture>();
+  /** Baked isometric props/lamps/plants/monitors, built lazily once needed. */
+  private isoAssets: IsoAssets | null = null;
+  /** Baked character frame sets per style + roster key for instant live switching. */
+  private charCache = new Map<string, CharFrames[]>();
   /** One-shot saved poses for idle/lounge agents read on startup. */
   private savedPoses = loadAgentPoses();
   private rackLeds: RackLed[] = [];
@@ -201,6 +235,30 @@ export class World {
   /** Precomputed hardware & appliance glow anchors (NOC racks, CRAC, UPS, pantry). */
   private staticLights: EmissiveLight[] = [];
 
+  private isIso(): boolean {
+    return this.perspective === 'isometric';
+  }
+
+  private worldBounds(): { w: number; h: number } {
+    return this.isIso() ? { w: ISO_WORLD_W, h: ISO_WORLD_H } : { w: WORLD_W, h: WORLD_H };
+  }
+
+  private worldToView(wx: number, wy: number): { x: number; y: number } {
+    return this.isIso() ? toIso(wx, wy) : { x: wx, y: wy };
+  }
+
+  private viewToWorld(vx: number, vy: number): { x: number; y: number } {
+    return this.isIso() ? fromIso(vx, vy) : { x: vx, y: vy };
+  }
+
+  private getIsoAssets(): IsoAssets {
+    if (!this.isoAssets) {
+      this.isoAssets = makeIsoAssets(this.night, this.floorStyle);
+      this.isoBackgroundCache.set(`${this.night}:${this.floorStyle}`, this.isoAssets.background);
+    }
+    return this.isoAssets;
+  }
+
   async init(host: HTMLElement) {
     this.host = host;
     TextureStyle.defaultOptions.scaleMode = 'nearest';
@@ -213,20 +271,23 @@ export class World {
     this.moodyLighting = st.moodyLighting;
     this.floorStyle = st.floorStyle;
     this.plantStyle = st.plantStyle;
+    this.characterStyle = st.characterStyle;
+    this.perspective = st.perspective;
     this.daylight = daylightForMode(this.lastDaylightMode);
     this.night = this.daylight.night;
     const emps = st.employees;
-    this.assets = generateAssets(this.night, emps.map((e, i) => this.lookFor(e, i)), this.floorStyle);
+    this.assets = generateAssets(this.night, emps.map((e, i) => this.lookFor(e, i)), this.floorStyle, this.characterStyle);
     this.backgroundCache.set(`${this.night}:${this.floorStyle}`, this.assets.background);
+    this.charCache.set(this.charCacheKey(this.characterStyle, emps), this.assets.chars);
 
-    const bg = new Sprite(this.assets.background);
+    const bg = new Sprite(this.isIso() ? this.getIsoAssets().background : this.assets.background);
     bg.scale.set(ART / DENSITY);
     this.background = bg;
-    this.sortLayer.sortableChildren = true;
+    this.sortLayer.sortableChildren = !this.isIso();
     // Room plates sit above the furniture: a plate that lands on a tall prop
     // (the NOC CRAC, a rack) would otherwise be hidden behind its sprite.
     this.root.addChild(bg, this.hands, this.sortLayer, this.roomLabelLayer, this.labelLayer);
-    this.rackLeds = makeRackLeds(PROP, RACK_W);
+    this.rackLeds = this.isIso() ? makeIsoRackLeds() : makeRackLeds(PROP, RACK_W);
     this.root.addChild(this.rackLedGraphics);
     // Hover mark slides in just under the props: it outlines a desk bay without
     // covering the chair, the monitor or the name plate.
@@ -238,14 +299,21 @@ export class World {
     // Particles ride between the props and the room plates, so steam reads over
     // the furniture without ever covering a plate or a name tag.
     this.particles.mount(this.root, this.sortLayer, this.roomLabelLayer);
+    this.atmosphere.setPerspective(this.perspective);
+    this.particles.setPerspective(this.perspective);
     this.app.stage.addChild(this.root);
     this.atmosphere.mountScreen(this.app.stage);
     this.atmosphere.resize(this.app.screen.width, this.app.screen.height);
 
     // Size the workstation block to the live roster (12–24 desks) and mount props.
     this.rebuildLayout(clampDeskCount(emps.length));
-    this.layout.roomLabels.forEach((label) => this.roomLabelLayer.addChild(this.buildRoomLabel(label)));
-    this.rebuildCharacters();    this.bindInput(); this.bindMotion();
+    this.roomLabelItems = [];
+    this.layout.roomLabels.forEach((label) => {
+      const plate = this.buildRoomLabel(label);
+      this.roomLabelItems.push({ label, plate });
+      this.roomLabelLayer.addChild(plate);
+    });
+    this.rebuildCharacters(); this.bindInput(); this.bindMotion();
     this.restoreView();
     this.updateClock();
     this.app.ticker.add((t) => this.update(t.deltaMS / 1000));
@@ -293,30 +361,25 @@ export class World {
 
     this.plantSprites = [];
     this.lampSprites = [];
+    this.furnitureEntries = [];
     for (const f of this.layout.furniture) {
       const s = new Sprite(this.assets.furn[f.type]);
-      s.anchor.set(0.5, 1); s.scale.set(SHELL.has(f.type) ? ART / DENSITY : PROP / DENSITY); s.position.set(f.x, f.y); s.zIndex = f.z;
       this.sortLayer.addChild(s);
+      this.furnitureEntries.push({ def: f, sprite: s });
       if (f.type === 'plant') this.plantSprites.push(s);
       else if (f.type === 'floorLamp' || f.type === 'deskLamp' || f.type === 'wallSconce') {
         this.lampSprites.push({ type: f.type, sprite: s, seatId: f.type === 'deskLamp' ? f.seatId : undefined });
       }
     }
-    this.applyPlantStyle();
-    this.updateLamps();
     // One monitor per workstation, lit only while a working/ready agent sits there.
     this.monitors = [];
     for (const seat of this.layout.seats) {
       if (!seat.monitor) continue;
       const s = new Sprite(this.assets.monitorOff);
-      // Bottom-anchored: the layout stores the sprite's bottom edge just above
-      // the desk front, so doubling the scale grows the screen upward.
-      s.anchor.set(0.5, 1); s.scale.set(MONITOR_SCALE);
-      s.position.set(seat.monitor.x, seat.monitor.y); s.zIndex = seat.monitor.z;
       this.sortLayer.addChild(s);
       this.monitors.push({ seat, sprite: s });
     }
-    this.emitters = this.buildEmitters();
+    this.syncLayoutVisuals();
     this.staticLights = this.buildStaticLights();
   }
   /**
@@ -344,7 +407,7 @@ export class World {
     };
     document.addEventListener('visibilitychange', onVisibility);
     this.cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility));
-    const onUnload = () => { saveView(this.cam); saveAgentPoses(this.chars); };
+    const onUnload = () => { saveView(this.cam, this.perspective); saveAgentPoses(this.chars); };
     window.addEventListener('pagehide', onUnload);
     this.cleanups.push(() => window.removeEventListener('pagehide', onUnload));
   }
@@ -357,15 +420,61 @@ export class World {
   }
 
   destroy() {
-    saveView(this.cam);
+    saveView(this.cam, this.perspective);
     saveAgentPoses(this.chars);
     this.cleanups.forEach((f) => f());
     this.particles.destroy();
     const live = this.background?.texture;
+    const liveCharTex = new Set<Texture>();
+    for (const f of this.assets?.chars ?? []) {
+      for (const dir of Object.values(f.idle)) dir.forEach((t) => liveCharTex.add(t));
+      for (const dir of Object.values(f.walk)) dir.forEach((t) => liveCharTex.add(t));
+      if (f.idleIso) for (const dir of Object.values(f.idleIso)) dir.forEach((t) => liveCharTex.add(t));
+      if (f.walkIso) for (const dir of Object.values(f.walkIso)) dir.forEach((t) => liveCharTex.add(t));
+      f.sit.up.forEach((t) => liveCharTex.add(t));
+      f.sit.down.forEach((t) => liveCharTex.add(t));
+      f.sit.tableDown?.forEach((t) => liveCharTex.add(t));
+      f.sitIso?.up.forEach((t) => liveCharTex.add(t));
+      f.sitIso?.down.forEach((t) => liveCharTex.add(t));
+      f.sitIso?.tableDown?.forEach((t) => liveCharTex.add(t));
+    }
+    const isoExtraTex = new Set<Texture>();
+    if (this.isoAssets) {
+      Object.values(this.isoAssets.furn).forEach((s) => isoExtraTex.add(s.tex));
+      isoExtraTex.add(this.isoAssets.partitionV25.tex);
+      isoExtraTex.add(this.isoAssets.partitionCornerBridge.tex);
+      Object.values(this.isoAssets.plantVariants).forEach((s) => isoExtraTex.add(s.tex));
+      Object.values(this.isoAssets.lampOn).forEach((s) => isoExtraTex.add(s.tex));
+      Object.values(this.isoAssets.lampOff).forEach((s) => isoExtraTex.add(s.tex));
+      isoExtraTex.add(this.isoAssets.monitorOn.tex);
+      isoExtraTex.add(this.isoAssets.monitorOff.tex);
+      isoExtraTex.add(this.isoAssets.monitorWaiting.tex);
+      this.isoAssets.monitorWorking.forEach((s) => isoExtraTex.add(s.tex));
+    }
     this.app.destroy({ removeView: true }, { children: true, texture: true });
     // Off-pass cached backgrounds never joined the stage, so destroy them here.
-    this.backgroundCache.forEach((tex) => { if (tex !== live) tex.destroy(true); });
+    this.backgroundCache.forEach((tex) => { if (tex !== live && !tex.destroyed) tex.destroy(true); });
     this.backgroundCache.clear();
+    this.isoBackgroundCache.forEach((tex) => { if (tex !== live && !tex.destroyed) tex.destroy(true); });
+    this.isoBackgroundCache.clear();
+    isoExtraTex.forEach((tex) => { if (!tex.destroyed) tex.destroy(true); });
+    const doomed = new Set<Texture>();
+    this.charCache.forEach((frames) => {
+      for (const f of frames) {
+        for (const dir of Object.values(f.idle)) dir.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        for (const dir of Object.values(f.walk)) dir.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        if (f.idleIso) for (const dir of Object.values(f.idleIso)) dir.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        if (f.walkIso) for (const dir of Object.values(f.walkIso)) dir.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        f.sit.up.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        f.sit.down.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        f.sit.tableDown?.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        f.sitIso?.up.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        f.sitIso?.down.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+        f.sitIso?.tableDown?.forEach((t) => { if (!liveCharTex.has(t)) doomed.add(t); });
+      }
+    });
+    doomed.forEach((tex) => { if (!tex.destroyed) tex.destroy(true); });
+    this.charCache.clear();
   }
 
   // ---------- Input & kamera ----------
@@ -381,11 +490,22 @@ export class World {
       coffeeTable: { dx: 5.5, dy: 10.5, kind: 'steam' },
       crac: { dx: 0, dy: 19, kind: 'air' },
     };
+    const ISO_SPOTS: Partial<Record<FurnitureType, { dx: number; dy: number; kind: 'steam' | 'air' }>> = {
+      dispenser: { dx: 2, dy: 46, kind: 'steam' },
+      coffeeTable: { dx: 37, dy: 22, kind: 'steam' },
+      crac: { dx: -4, dy: 68, kind: 'air' },
+    };
     const out: EmitSpot[] = [];
     for (const f of this.layout.furniture) {
       const spot = SPOTS[f.type];
       if (!spot) continue;
-      out.push({ x: f.x + spot.dx * PROP, y: f.y - spot.dy * PROP, kind: spot.kind });
+      if (this.isIso()) {
+        const p = toIso(f.x, f.y);
+        const isoSpot = ISO_SPOTS[f.type]!;
+        out.push({ x: p.x + isoSpot.dx, y: p.y - isoSpot.dy, kind: spot.kind });
+      } else {
+        out.push({ x: f.x + spot.dx * PROP, y: f.y - spot.dy * PROP, kind: spot.kind });
+      }
     }
     return out;
   }
@@ -424,7 +544,7 @@ export class World {
       } else if (f.type === 'deskLamp') {
         this.deskLampLights.push({
           seatId: f.seatId,
-          light: { x: f.x - 10, y: f.y + 4, w: 172, h: 134, color: 0xffc66d, intensity: 0.72, cutout: 0.88 },
+          light: { x: f.x - 16, y: f.y + 8, w: 178, h: 140, color: 0xffc66d, intensity: 0.76, cutout: 0.90 },
         });
       } else if (f.type === 'wallSconce') {
         this.staticLampLights.push({ x: f.x, y: f.y + 24, w: 190, h: 156, color: 0xffb259, intensity: 0.70, cutout: 0.84 });
@@ -469,23 +589,68 @@ export class World {
         lights.push({ x: seat.monitor.x, y: seat.monitor.y + 18, w: 132, h: 92, color: 0x94a3b8, intensity: 0.40, cutout: 0.65 });
       }
     }
-    return lights;
+    if (!this.isIso()) return lights;
+    return lights.map((l) => {
+      const p = l.y < WALL_ROWS * TILE ? toIsoWall(l.x, l.y - 24) : toIso(l.x, l.y);
+      return { ...l, x: p.x, y: p.y };
+    });
+  }
+  private roomLabelPosition(label: RoomLabel): { x: number; y: number; tilt: number } {
+    const iso = this.isIso();
+    const wallSlope = iso ? Math.atan2(0.5, 1) : 0;
+    if (label.name === 'WORKSTATIONS') {
+      // Mount flush onto the upper north wall dado above the windows/desks so it never touches monitors or heads
+      if (iso) {
+        const p = toIso(48.5 * TILE, 5.0 * TILE);
+        return { x: Math.round(p.x), y: Math.round(p.y - 24), tilt: wallSlope };
+      }
+      return { x: Math.round(48.5 * TILE), y: Math.round(4.7 * TILE), tilt: 0 };
+    }
+    if (label.name === 'MEETING ROOM') {
+      // Open oak floor centered directly below the row-20 glass partition
+      const p = this.worldToView(25.0 * TILE, (iso ? 21.65 : 21.55) * TILE);
+      return { x: Math.round(p.x), y: Math.round(p.y), tilt: wallSlope };
+    }
+    if (label.name === 'LOUNGE') {
+      const p = this.worldToView(7.0 * TILE, 14.4 * TILE);
+      return { x: Math.round(p.x), y: Math.round(p.y), tilt: wallSlope };
+    }
+    if (label.name === 'PANTRY & STORAGE') {
+      // Run parallel along the right edge of the dining carpet (cols 4-10, rows 21.5-28)
+      const p = this.worldToView((iso ? 10.9 : 10.8) * TILE, (iso ? 23.85 : 24.75) * TILE);
+      return { x: Math.round(p.x), y: Math.round(p.y), tilt: iso ? -wallSlope : -Math.PI / 2 };
+    }
+    if (label.name === 'NOC') {
+      // Open foreground raised-floor aisle in front of racks, CRAC, and UPS
+      const p = this.worldToView(7.5 * TILE, 38.0 * TILE);
+      return { x: Math.round(p.x), y: Math.round(p.y), tilt: wallSlope };
+    }
+    const p = this.worldToView((label.tx + 0.5) * TILE, (label.ty + 0.5) * TILE);
+    return { x: Math.round(p.x), y: Math.round(p.y), tilt: wallSlope };
   }
   private buildRoomLabel(label: RoomLabel): Container {
     const plate = new Container();
     const text = new Text({
       text: label.name,
-      style: { fontFamily: 'monospace', fontSize: 9, fontWeight: 'bold', letterSpacing: 1, fill: 0xf2ede0 },
+      style: { fontFamily: 'monospace', fontSize: 8.5, fontWeight: 'bold', letterSpacing: 1.1, fill: 0xf0e9d8 },
       resolution: 4,
     });
     text.anchor.set(0.5);
-    const w = Math.round(text.width + 12), h = 14;
+    const w = Math.round(text.width + 16), h = 14;
     const plateBg = new Graphics()
-      .roundRect(-w / 2, -h / 2, w, h, 3)
-      .fill({ color: 0x1d1722, alpha: 0.5 })
-      .stroke({ width: 1, color: 0x8e8676, alpha: 0.45 });
+      .roundRect(-w / 2, -h / 2 + 1.5, w, h, 2)
+      .fill({ color: 0x0b0910, alpha: 0.42 })
+      .roundRect(-w / 2, -h / 2, w, h, 2)
+      .fill({ color: 0x241f2b, alpha: 0.86 })
+      .stroke({ width: 1, color: 0xb0a182, alpha: 0.65 })
+      .circle(-w / 2 + 4, 0, 1.1)
+      .fill({ color: 0xc9b995, alpha: 0.78 })
+      .circle(w / 2 - 4, 0, 1.1)
+      .fill({ color: 0xc9b995, alpha: 0.78 });
     plate.addChild(plateBg, text);
-    plate.position.set((label.tx + 0.5) * TILE, (label.ty + 0.5) * TILE);
+    const pos = this.roomLabelPosition(label);
+    plate.position.set(pos.x, pos.y);
+    plate.rotation = pos.tilt;
     return plate;
   }
   private bindInput() {
@@ -539,7 +704,19 @@ export class World {
    */
   private restoreView() {
     const view = restoreView();
-    if (view.cam) this.cam = view.cam;
+    if (view.cam) {
+      this.cam = view.cam;
+      if (view.p && view.p !== this.perspective) {
+        const logical = view.p === 'isometric' ? fromIso(this.cam.x, this.cam.y) : { x: this.cam.x, y: this.cam.y };
+        const projected = this.worldToView(logical.x, logical.y);
+        this.cam.x = projected.x;
+        this.cam.y = projected.y;
+      }
+    } else if (this.isIso()) {
+      const def = this.worldToView(WORLD_W / 2, WORLD_H / 2 + 60);
+      this.cam.x = def.x;
+      this.cam.y = def.y;
+    }
     if (view.selected && useStore.getState().employees.some((e) => e.id === view.selected)) {
       useStore.getState().select(view.selected);
     }
@@ -555,8 +732,16 @@ export class World {
   }
   private pick(e: PointerEvent): Character | null {
     const { x: wx, y: wy } = this.worldPoint(e);
-    return [...this.chars].sort((a, b) => b.y - a.y).find(
-      (c) => Math.abs(wx - c.x) <= 14 * PROP_SCALE && wy <= c.y + 4 * PROP_SCALE && wy >= c.y - 50 * PROP_SCALE,
+    const iso = this.isIso();
+    return [...this.chars].sort((a, b) => b.container.y - a.container.y).find(
+      (c) => {
+        const topReach = iso && c.state === 'sit' ? 62 : 50;
+        return (
+          Math.abs(wx - c.container.x) <= 14 * PROP_SCALE &&
+          wy <= c.container.y + 4 * PROP_SCALE &&
+          wy >= c.container.y - topReach * PROP_SCALE
+        );
+      },
     ) ?? null;
   }
   /**
@@ -569,11 +754,24 @@ export class World {
     const desks = this.layout.seats.filter((s) => s.kind === 'desk');
     for (const s of desks) {
       if (!s.monitor) continue;
-      // Monitor art is 16x14 art px, anchored top-center.
-      if (Math.abs(wx - s.monitor.x) <= MONITOR_W / 2 + 4 && wy >= s.monitor.y - MONITOR_H - 4 && wy <= s.monitor.y + 6) return s;
+      // Monitor art is 16x14 art px, anchored bottom-center.
+      const mp = this.worldToView(s.monitor.x, s.monitor.y);
+      if (this.isIso()) {
+        if (Math.abs(wx - mp.x) <= 24 && wy >= mp.y - 92 && wy <= mp.y - 34) return s;
+      } else {
+        const monY2D = mp.y - 34;
+        if (Math.abs(wx - mp.x) <= MONITOR_W / 2 + 6 && wy >= monY2D - MONITOR_H - 6 && wy <= monY2D + 6) return s;
+      }
     }
+    const lw = this.viewToWorld(wx, wy);
+    const lwDesk = this.isIso() ? this.viewToWorld(wx, wy + 32) : lw;
     for (const s of desks) {
-      if (Math.abs(wx - s.pos.x) <= 34 * PROP_SCALE && wy >= s.pos.y - 48 * PROP_SCALE && wy <= s.pos.y + 16 * PROP_SCALE) return s;
+      if (
+        (Math.abs(lw.x - s.pos.x) <= 34 * PROP_SCALE && lw.y >= s.pos.y - 48 * PROP_SCALE && lw.y <= s.pos.y + 16 * PROP_SCALE) ||
+        (this.isIso() && Math.abs(lwDesk.x - s.pos.x) <= 34 * PROP_SCALE && lwDesk.y >= s.pos.y - 48 * PROP_SCALE && lwDesk.y <= s.pos.y + 16 * PROP_SCALE)
+      ) {
+        return s;
+      }
     }
     return null;
   }
@@ -625,8 +823,20 @@ export class World {
     // Crisp 32-bit pixel frame + corner pips around the hovered workstation bay.
     const w = 34 * PROP_SCALE * 2, h = 24 * PROP_SCALE;
     const z = ZOOM_STEPS[this.cam.zi];
-    const x = Math.round(seat.pos.x - w / 2), y = Math.round(seat.pos.y - h);
     const t = Math.max(2, Math.round(2 / z));
+    if (this.isIso()) {
+      const x0 = seat.pos.x - w / 2, y0 = seat.pos.y - h;
+      const p0 = toIso(x0, y0);
+      const p1 = toIso(x0 + w, y0);
+      const p2 = toIso(x0 + w, y0 + h);
+      const p3 = toIso(x0, y0 + h);
+      this.hoverMark
+        .poly([p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y])
+        .fill({ color: 0xfff3a0, alpha: 0.08 })
+        .stroke({ width: t, color: 0xfff3a0, alpha: 0.72 });
+      return;
+    }
+    const x = Math.round(seat.pos.x - w / 2), y = Math.round(seat.pos.y - h);
     const pip = 6;
     this.hoverMark
       .rect(x, y, w, h)
@@ -643,8 +853,9 @@ export class World {
   private applyCamera() {
     const vw = this.app.screen.width, vh = this.app.screen.height, z = ZOOM_STEPS[this.cam.zi];
     const hw = vw / 2 / z, hh = vh / 2 / z;
-    this.cam.x = WORLD_W <= vw / z ? WORLD_W / 2 : Math.max(hw, Math.min(WORLD_W - hw, this.cam.x));
-    this.cam.y = WORLD_H <= vh / z ? WORLD_H / 2 : Math.max(hh, Math.min(WORLD_H - hh, this.cam.y));
+    const { w: bw, h: bh } = this.worldBounds();
+    this.cam.x = bw <= vw / z ? bw / 2 : Math.max(hw, Math.min(bw - hw, this.cam.x));
+    this.cam.y = bh <= vh / z ? bh / 2 : Math.max(hh, Math.min(bh - hh, this.cam.y));
     this.root.scale.set(z);
     this.root.position.set(Math.round(vw / 2 - this.cam.x * z), Math.round(vh / 2 - this.cam.y * z));
   }
@@ -663,6 +874,19 @@ export class World {
     return makeLook(shirtColorFor(e), i, spec.accessory, spec.hair);
   }
 
+  private charCacheKey(style: CharacterStyle, emps: Employee[]): string {
+    return `${style}:${emps.map((e) => `${e.id}|${e.avatarColor ?? ''}|${e.avatarHue ?? ''}|${e.avatarSeed ?? ''}`).join(',')}`;
+  }
+
+  private framesForStyle(style: CharacterStyle, emps: Employee[]): CharFrames[] {
+    const key = this.charCacheKey(style, emps);
+    const cached = this.charCache.get(key);
+    if (cached) return cached;
+    const built = emps.map((e, i) => makeCharFrames(this.lookFor(e, i), style));
+    this.charCache.set(key, built);
+    return built;
+  }
+
   /** Rebuilds every character when the employee list changes (mock → live, poll refresh). */
   private rebuildCharacters() {
     if (this.chars.length) {
@@ -678,15 +902,19 @@ export class World {
     this.layout.seats.forEach((s) => { s.occupant = null; });
     this.layout.chatSpots.forEach((s) => { s.occupant = null; });
     const emps = useStore.getState().employees;
+    const charFrames = this.framesForStyle(this.characterStyle, emps);
+    this.assets.chars = charFrames;
     emps.forEach((e, i) => {
-      const frames = this.assets.chars[i] ?? makeCharFrames(this.lookFor(e, i));
+      const frames = charFrames[i] ?? makeCharFrames(this.lookFor(e, i), this.characterStyle);
       const ch = new Character(e.id, e.name, frames, this.assets.bubble);
       ch.setCalm(this.calm);
+      ch.setPerspective(this.perspective);
       this.sortLayer.addChild(ch.container);
       this.labelLayer.addChild(ch.tag);
       this.chars.push(ch);
       this.assign(ch, e.status, true);
     });
+    this.syncCharactersPerspective();
   }
 
   private charactersMatchSource(): boolean {
@@ -968,6 +1196,21 @@ export class World {
       this.plantStyle = st.plantStyle;
       this.applyPlantStyle();
     }
+    if (st.characterStyle !== this.characterStyle) {
+      this.characterStyle = st.characterStyle;
+      this.applyCharacterStyle();
+    }
+    if (st.perspective !== this.perspective) {
+      const logicalCenter = this.viewToWorld(this.cam.x, this.cam.y);
+      this.perspective = st.perspective;
+      const nextCenter = this.worldToView(logicalCenter.x, logicalCenter.y);
+      this.cam.x = nextCenter.x;
+      this.cam.y = nextCenter.y;
+      this.camGoal = null;
+      this.atmosphere.setPerspective(this.perspective);
+      this.particles.setPerspective(this.perspective);
+      this.applyPerspective();
+    }
     if (st.zoomAction && st.zoomAction.seq !== this.lastZoomSeq) {
       this.lastZoomSeq = st.zoomAction.seq;
       if (st.zoomAction.kind === 'in') this.zoomBy(1);
@@ -976,7 +1219,7 @@ export class World {
     }
     if (st.cameraTarget && st.cameraTarget.seq !== this.lastCamSeq) {
       this.lastCamSeq = st.cameraTarget.seq;
-      this.camGoal = { x: st.cameraTarget.x, y: st.cameraTarget.y };
+      this.camGoal = this.worldToView(st.cameraTarget.x, st.cameraTarget.y);
       if (typeof st.cameraTarget.zoom === 'number') {
         const targetZi = ZOOM_STEPS.indexOf(st.cameraTarget.zoom);
         if (targetZi >= 0) this.cam.zi = targetZi;
@@ -1037,8 +1280,29 @@ export class World {
       const chattingIdle = ch.appliedStatus === 'idle' && ch.state === 'sit' && !!ch.seat && isChattingSeat(this.layout.seats, ch.seat, ch.id);
       ch.talking = !penned && !ch.path.length && (ch.appliedStatus === 'meeting' || ch.appliedStatus === 'chatting' || chattingIdle);
       ch.update(dt);
+      if (this.isIso()) {
+        const wy = ch.state === 'sit' && ch.seat ? ch.y + isoSeatOffset(ch.seat).dy : ch.y;
+        const p = toIso(ch.x, wy);
+        const dx = p.x - ch.x;
+        const dy = p.y - ch.y;
+        ch.container.position.set(Math.round(p.x), Math.round(p.y));
+        ch.tag.position.set(Math.round(ch.tag.x + dx), Math.round(ch.tag.y + dy));
+        this.isoFootprints.set(ch.container, characterFootprint(ch));
+      }
       ch.tag.visible = st.showLabels;
       ch.setSelected(st.selectedId === ch.id);
+    }
+    if (this.isIso()) {
+      this.sortLayer.sortableChildren = false;
+      const sorted = sortIsoOrder(
+        this.sortLayer.children,
+        (c) => this.isoFootprints.get(c) ?? DEFAULT_ISO_FP,
+      );
+      for (let i = 0; i < sorted.length; i++) {
+        if (this.sortLayer.getChildAt(i) !== sorted[i]) {
+          this.sortLayer.setChildIndex(sorted[i], i);
+        }
+      }
     }
     this.clockT += dt; this.liveT += dt; this.monitorT += dt;
     // The rack panel answers the workload: every `working` agent is one notch of
@@ -1081,7 +1345,14 @@ export class World {
     this.updateRoomHighlight(dt);
     if (st.followSelected && st.selectedId) {
       const targetCh = this.chars.find((c) => c.id === st.selectedId);
-      if (targetCh) this.camGoal = { x: targetCh.x, y: targetCh.y - 16 };
+      if (targetCh) {
+        const wy =
+          this.isIso() && targetCh.state === 'sit' && targetCh.seat
+            ? targetCh.y + isoSeatOffset(targetCh.seat).dy
+            : targetCh.y;
+        const vp = this.worldToView(targetCh.x, wy);
+        this.camGoal = { x: vp.x, y: vp.y - 16 };
+      }
     }
     if (this.camGoal && !this.drag.active) {
       const factor = this.calm ? 1 : 1 - Math.exp(-7 * dt);
@@ -1132,21 +1403,36 @@ export class World {
     if (!this.monitors.length) return;
     const frames = this.assets.monitorWorking;
     // Reduced motion: hold the first working frame instead of scrolling rows.
-    const frame = frames[this.calm ? 0 : Math.floor(this.monitorT / (MONITOR_FRAME_MS / 1000)) % frames.length];
-    for (const { seat, sprite } of this.monitors) {
+    const baseIdx = this.calm ? 0 : Math.floor(this.monitorT / (MONITOR_FRAME_MS / 1000));
+    const iso = this.isIso() ? this.getIsoAssets() : null;
+    this.monitors.forEach(({ seat, sprite }, seatIdx) => {
+      const idx = this.calm ? 0 : (baseIdx + seatIdx * 2) % frames.length;
       const ch = seat.occupant ? this.chars.find((c) => c.id === seat.occupant) : undefined;
       const seated = !!ch && ch.state === 'sit' && ch.seat === seat;
       const state = monitorStateFor(seated && ch ? this.empOf(ch.id)?.phase : undefined, seated);
-      const tex =
+      const topTex =
         state === 'moving'
-          ? frame
+          ? frames[idx]
           : state === 'still'
             ? this.assets.monitorOn
             : state === 'waiting'
               ? this.assets.monitorWaiting
               : this.assets.monitorOff;
+      let tex = topTex;
+      if (iso) {
+        const isoIdx = this.calm ? 0 : (baseIdx + seatIdx * 2) % iso.monitorWorking.length;
+        const spec: IsoSprite =
+          state === 'moving'
+            ? iso.monitorWorking[isoIdx]
+            : state === 'still'
+              ? iso.monitorOn
+              : state === 'waiting'
+                ? iso.monitorWaiting
+                : iso.monitorOff;
+        tex = spec.tex;
+      }
       if (sprite.texture !== tex) sprite.texture = tex;
-    }
+    });
   }
   private updateRackLeds() {
     this.rackLedGraphics.clear();
@@ -1168,13 +1454,19 @@ export class World {
   }
   private updateClock() {
     const d = new Date(), s = d.getSeconds(), m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
-    const cx = 640, cy = 60, a = (v: number, max: number) => (v / max) * Math.PI * 2 - Math.PI / 2;
+    const a = (v: number, max: number) => (v / max) * Math.PI * 2 - Math.PI / 2;
     const snap = (v: number) => Math.round(v / ART) * ART;
+    const iso = this.isIso();
+    const clkBase = iso ? toIso(20 * TILE, WALL_ROWS * TILE) : null;
+    const cx = clkBase ? clkBase.x : 640;
+    const cy = clkBase ? clkBase.y - 46 * ART : 60;
     const hand = (ang: number, len: number, color: number) => {
       const steps = Math.max(2, Math.round(len / ART));
       for (let i = 0; i <= steps; i++) {
-        const px = snap(cx + Math.cos(ang) * ((len * i) / steps));
-        const py = snap(cy + Math.sin(ang) * ((len * i) / steps));
+        const dx = Math.cos(ang) * ((len * i) / steps);
+        const dy = Math.sin(ang) * ((len * i) / steps);
+        const px = snap(cx + dx);
+        const py = snap(cy + (iso ? dx * 0.5 + dy : dy));
         this.hands.rect(px - 1, py - 1, ART, ART).fill(color);
       }
     };
@@ -1204,8 +1496,19 @@ export class World {
     // Slow flash wave (~0.85 Hz) over 3 seconds, static under reduced motion
     const pulse = this.calm ? 0.8 : 0.22 + 0.78 * (0.5 - 0.5 * Math.cos(h.age * Math.PI * 2 * 0.85));
     const alpha = pulse * fade;
-    const x = Math.round(h.x), y = Math.round(h.y), w = Math.round(h.w), hh = Math.round(h.h);
     const t = 4;
+    if (this.isIso()) {
+      const p0 = toIso(h.x, h.y);
+      const p1 = toIso(h.x + h.w, h.y);
+      const p2 = toIso(h.x + h.w, h.y + h.h);
+      const p3 = toIso(h.x, h.y + h.h);
+      this.roomHighlight
+        .poly([p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y])
+        .fill({ color: 0xfde68a, alpha: 0.08 * alpha })
+        .stroke({ width: t, color: 0xfef08a, alpha: 0.9 * alpha });
+      return;
+    }
+    const x = Math.round(h.x), y = Math.round(h.y), w = Math.round(h.w), hh = Math.round(h.h);
     const corner = 18;
     this.roomHighlight
       .rect(x, y, w, hh)
@@ -1231,22 +1534,126 @@ export class World {
   private updateLamps() {
     const ambientLit = this.moodyLighting && (this.daylight.key === 'night' || this.daylight.key === 'dusk');
     const deskLit = ambientLit ? this.litDeskSeatIds() : null;
+    const iso = this.isIso() ? this.getIsoAssets() : null;
     for (const item of this.lampSprites) {
       const lit = ambientLit && (item.type !== 'deskLamp' || (!!item.seatId && !!deskLit?.has(item.seatId)));
-      const tex = (lit ? this.assets.lampOn : this.assets.lampOff)[item.type];
-      if (item.sprite.texture !== tex) item.sprite.texture = tex;
+      if (iso) {
+        const spec = (lit ? iso.lampOn : iso.lampOff)[item.type];
+        if (item.sprite.texture !== spec.tex) item.sprite.texture = spec.tex;
+      } else {
+        const tex = (lit ? this.assets.lampOn : this.assets.lampOff)[item.type];
+        if (item.sprite.texture !== tex) item.sprite.texture = tex;
+      }
     }
   }
   private applyPlantStyle() {
     const order: readonly ConcretePlantStyle[] = ['monstera', 'bonsai', 'palm', 'cactus', 'classic'];
+    const iso = this.isIso() ? this.getIsoAssets() : null;
     this.plantSprites.forEach((sprite, idx) => {
       const kind = this.plantStyle === 'mixed' ? order[idx % order.length] : this.plantStyle;
-      const tex = this.assets.plantVariants[kind];
+      const tex = iso ? iso.plantVariants[kind].tex : this.assets.plantVariants[kind];
       if (sprite.texture !== tex) sprite.texture = tex;
+    });
+  }
+  private syncLayoutVisuals() {
+    const iso = this.isIso() ? this.getIsoAssets() : null;
+    this.sortLayer.sortableChildren = !iso;
+    for (const { def: f, sprite: s } of this.furnitureEntries) {
+      if (iso) {
+        const tx = Math.floor(f.x / TILE);
+        const ty = Math.round(f.y / TILE);
+        let spec = iso.furn[f.type];
+        if (f.type === 'partitionV' && tx === 14 && ty === 31) {
+          spec = iso.partitionV25;
+        } else if (f.type === 'partitionCorner' && Math.floor(f.y / TILE) === 20) {
+          spec = iso.partitionCornerBridge;
+        }
+        s.texture = spec.tex;
+        s.anchor.set(spec.ax, spec.ay);
+        s.scale.set(ART / DENSITY);
+        const p = f.type === 'wallSconce' ? toIsoWall(f.x, f.y) : toIso(f.x, f.y);
+        const yLift = f.type === 'wallSconce' && f.y >= WALL_ROWS * TILE ? -28 * ART : 0;
+        s.position.set(Math.round(p.x), Math.round(p.y + yLift));
+        this.isoFootprints.set(s, furnitureFootprint(f));
+      } else {
+        s.texture = this.assets.furn[f.type];
+        s.anchor.set(0.5, 1);
+        s.scale.set(SHELL.has(f.type) ? ART / DENSITY : PROP / DENSITY);
+        s.position.set(f.x, f.type === 'deskLamp' ? f.y - 34 : f.y);
+        s.zIndex = f.z;
+      }
+    }
+    for (const { seat, sprite: s } of this.monitors) {
+      if (!seat.monitor) continue;
+      if (iso) {
+        const spec = iso.monitorOff;
+        s.texture = spec.tex;
+        s.anchor.set(spec.ax, spec.ay);
+        s.scale.set(ART / DENSITY);
+        const p = toIso(seat.monitor.x, seat.monitor.y);
+        s.position.set(Math.round(p.x), Math.round(p.y));
+        this.isoFootprints.set(s, monitorFootprint(seat.monitor.x, seat.monitor.y));
+      } else {
+        s.texture = this.assets.monitorOff;
+        s.anchor.set(0.5, 1);
+        s.scale.set(MONITOR_SCALE_2D);
+        s.position.set(seat.monitor.x, seat.monitor.y - 34);
+        s.zIndex = seat.monitor.z;
+      }
+    }
+    for (const { label, plate } of this.roomLabelItems) {
+      const pos = this.roomLabelPosition(label);
+      plate.position.set(pos.x, pos.y);
+      plate.rotation = pos.tilt;
+    }
+    this.rackLeds = iso ? makeIsoRackLeds() : makeRackLeds(PROP, RACK_W);
+    this.emitters = this.buildEmitters();
+    this.applyPlantStyle();
+    this.updateLamps();
+    this.updateMonitors();
+    this.updateClock();
+  }
+  private syncCharactersPerspective() {
+    this.sortLayer.sortableChildren = !this.isIso();
+    for (const ch of this.chars) {
+      ch.setPerspective(this.perspective);
+      ch.update(0);
+      if (this.isIso()) {
+        const wy = ch.state === 'sit' && ch.seat ? ch.y + isoSeatOffset(ch.seat).dy : ch.y;
+        const p = toIso(ch.x, wy);
+        const dx = p.x - ch.x;
+        const dy = p.y - ch.y;
+        ch.container.position.set(Math.round(p.x), Math.round(p.y));
+        ch.tag.position.set(Math.round(ch.tag.x + dx), Math.round(ch.tag.y + dy));
+        this.isoFootprints.set(ch.container, characterFootprint(ch));
+      }
+    }
+  }
+  private applyPerspective() {
+    this.hoverMark.clear();
+    this.applyBackground();
+    this.syncLayoutVisuals();
+    this.syncCharactersPerspective();
+    this.applyCamera();
+  }
+  private applyCharacterStyle() {
+    const emps = useStore.getState().employees;
+    const charFrames = this.framesForStyle(this.characterStyle, emps);
+    this.assets.chars = charFrames;
+    this.chars.forEach((ch, idx) => {
+      const frames = charFrames[idx];
+      if (frames) ch.setFrames(frames);
     });
   }
   private applyBackground() {
     const key = `${this.night}:${this.floorStyle}`;
+    if (this.isIso()) {
+      const cached = this.isoBackgroundCache.get(key);
+      const tex = cached ?? makeIsoBackground(this.night, this.floorStyle);
+      if (!cached) this.isoBackgroundCache.set(key, tex);
+      this.background.texture = tex;
+      return;
+    }
     const cached = this.backgroundCache.get(key);
     const tex = cached ?? makeBackground(this.night, this.floorStyle);
     if (!cached) this.backgroundCache.set(key, tex);

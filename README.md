@@ -32,13 +32,15 @@
 **PayPal:** [paypal.me/abewisnu](https://paypal.me/abewisnu)
 
 **OpenBot Virtual Office** — **OVO** for short — is a *visualisation* of the work running inside
-OpenBot, rendered as a 2D pixel-art virtual office. Its role is **observe only**: OVO has no chat, no
-command box, and cannot send instructions to an agent. Instructions stay in OpenBot itself; OVO shows
-the consequences — who is working, who is idle, who is waiting for an answer, and who has unread
-messages.
+OpenBot, rendered as a 2D / 2.5D isometric pixel-art virtual office. Its role is **observe only**:
+OVO has no chat, no command box, and cannot send instructions to an agent. Instructions stay in
+OpenBot itself; OVO shows the consequences — who is working, who is idle, who is waiting for an
+answer, and who has unread messages.
 
-An open-plan office world in an *Elevated Top-Down Orthographic* style that you can pan and zoom.
-Every asset is generated programmatically (no external image files).
+Switch live between an *Elevated Top-Down Orthographic (2D)* view and a *2:1 Pixel-Art Isometric
+(3D)* perspective (`Settings → Perspective`) that you can pan and zoom. Every asset — from dark-mode
+IDE monitors, keyboards, compact desk lamps, and sculpted botanical planters to architectural room
+plates and four selectable character styles — is generated programmatically (no external image files).
 
 The office canvas fills the viewport; the sidebar is a **floating panel** laid over it —
 fixed with a 16 px gap from the top, left and bottom edges, an all-round 1 px border and a
@@ -81,14 +83,15 @@ crops; the rest are full **1600 × 1000** captures across Day, Dusk, and Night a
 
 | File | Pixels | Frame |
 |---|---|---|
-| `office-overview.png` | 1600 × 1000 | full viewport, sidebar hidden, Day + Warm Oak |
-| `sidebar.png` | 336 × 1000 | crop of the floating sidebar (`Working` expanded) |
-| `info-panel.png` | 777 × 123 | crop of the selected-agent info card (`Follow` toggle) |
+| `office-overview.png` | 1600 × 1000 | Top-Down (2D), full viewport, sidebar hidden, Day + Warm Oak |
+| `isometric-overview.png` | 1600 × 1000 | Isometric (3D), full floorplate at 60% zoom, architectural room plates |
+| `sidebar.png` | 304 × 968 | crop of the floating sidebar (`Working` expanded) |
+| `info-panel.png` | 746 × 92 | crop of the selected-agent info card (`Follow` toggle) |
 | `agent-panel.png` | 1600 × 1000 | full viewport with selected agent & info strip open |
-| `night-moody-lighting.png` | 1600 × 1000 | Night + Moody night lighting (Low-Key + Pools of Light) |
-| `settings-customization.png` | 1600 × 1000 | Settings open (Dusk, Herringbone floor, Assorted Mix plants, Geist Pixel) |
+| `night-moody-lighting.png` | 1600 × 1000 | Isometric Night + Moody night lighting (Low-Key + Pools of Light) |
+| `settings-customization.png` | 1600 × 1000 | Settings open (Dusk, Herringbone floor, Assorted Mix plants, Executive Suit, Isometric 3D, Geist Pixel) |
 | `room-navigation.png` | 1600 × 1000 | Top-right `Meeting` quick-jump (`125%` zoom + `3 s` highlight box) |
-| `office-activity.gif` | 640 × 400 | 10 s timelapse clip, 10 fps (`ffmpeg`) |
+| `office-activity.gif` | 640 × 400 | 10 s isometric timelapse clip, 10 fps (`ffmpeg`) |
 
 The workspace identity is
 a demo one — name **Virtual Office**, custom circular profile avatar via `/api/office-avatar` — so
@@ -96,44 +99,44 @@ the documentation never shows a real account name or avatar. No mock lives in a 
 world, the sidebar and the info card all read the same store shape they read in production.
 
 <!-- Side-by-side on GitHub, stacked on narrow screens: two cells, one image each. -->
-| <img src="docs/assets/office-overview.png" alt="Full office canvas with the sidebar hidden" width="100%"> | <img src="docs/assets/sidebar.png" alt="Floating sidebar with the team activity list" width="40%"> |
+| <img src="docs/assets/office-overview.png" alt="Full office canvas with the sidebar hidden (Top-Down 2D)" width="100%"> | <img src="docs/assets/isometric-overview.png" alt="Full Isometric 3D office perspective with room plates" width="100%"> |
 |:--:|:--:|
-| **1 · Full office, sidebar hidden** — the canvas owns the whole viewport: workstation block on the right (4 bays per row, one desk per agent), 2.5D glass Meeting Room, Lounge, Pantry & Storage (centered dining rug), floor/desk lamps, balanced botanical planters and the raised-floor NOC on the left, plus the top-right room/zoom toolbar (`50%–300%`). | **2 · Sidebar** — the frosted panel floats 16 px from every edge, showing **Virtual Office** with its circular profile avatar, the `Live` source badge and clock, clickable phase rows, recent-updates feed, **Settings**, and the footer with **Help**, **Exit**, camera shortcuts, **GitHub** and **Website**. |
+| **1 · Top-Down (2D), sidebar hidden** — workstation block on the right (dark-mode IDE monitors, keyboards, compact outer-corner desk lamps), 2.5D glass Meeting Room, Lounge, Pantry & Storage (vertical carpet-edge nameplate), organic botanical planters, and the foreground-labeled raised-floor NOC on the left, plus the top-right room/zoom bar (`50%–300%`). | **2 · Isometric (3D) perspective** — live-switchable 2:1 pixel-art isometric mode (`Isometric.ts` & `IsometricAssets.ts`) with full topological depth sorting (`sortIsoOrder`), isometric sit/walk/idle animations, and flush wall/floor architectural room plates across all five zones. |
+
+| <img src="docs/assets/sidebar.png" alt="Floating sidebar with the team activity list" width="55%"> | <img src="docs/assets/agent-panel.png" alt="Office with an agent selected and its info strip open" width="100%"> |
+|:--:|:--:|
+| **3 · Sidebar** — frosted panel floating 16 px from every edge, showing **Virtual Office** with its circular profile avatar, `Live` source badge, clock, expandable phase rows, updates feed, **Settings**, and footer links. | **4 · Agent selected in the office** — clicking an agent or workstation outlines it (`Follow` toggle on the bottom glass info strip) while keeping the roster visible in the sidebar. |
 
 <img src="docs/assets/info-panel.png" alt="Info panel for the selected agent" width="100%">
 
-**3 · Info panel** — close-up of the card: the agent's name and role, live `phase` badge,
+**5 · Info panel** — close-up of the card: the agent's name and role, live `phase` badge,
 interactive **Follow** lock toggle (`Following`), highest-priority `activity` note, placement
 (`Zone`, workstation id), workspace footprint on disk, world `Position` and `Unread` count. The pixel
 face is drawn from `avatarSeed`, so the same agent keeps the same face on every reload.
 
-<img src="docs/assets/agent-panel.png" alt="Office with an agent selected and its info strip open" width="100%">
-
-**4 · Agent selected in the office** — the same card in context: clicking an agent in the canvas (or
-a name in the `Working` row) outlines it and pins the info strip to the bottom of the stage, while the
-sidebar keeps the roster visible.
-
-| <img src="docs/assets/night-moody-lighting.png" alt="Night atmosphere with Moody night lighting pools of light" width="100%"> | <img src="docs/assets/settings-customization.png" alt="Settings panel showing floor, plant, atmosphere and font options" width="100%"> |
+| <img src="docs/assets/night-moody-lighting.png" alt="Isometric Night atmosphere with Moody night lighting pools of light" width="100%"> | <img src="docs/assets/settings-customization.png" alt="Settings panel showing floor, plant, character, perspective, atmosphere and font options" width="100%"> |
 |:--:|:--:|
-| **5 · Moody night lighting** — Night mode with **Moody night lighting** enabled (default on): Low-Key dark ambient layer with warm Pool-of-Light cutouts around floor lamps and wall sconces, per-desk lamps for seated `ready`/`working` agents, monitors, Lounge and Pantry, plus NOC rack LED halos. | **6 · Settings customisation** — Dusk atmosphere with **Herringbone** floor tiles, **Assorted Mix** plants and **Geist Pixel** sidebar typography; floor, plant and moody-lighting choices persist in `localStorage`. |
+| **6 · Moody night lighting (Isometric)** — Night mode with **Moody night lighting** enabled (default on): Low-Key dark ambient layer with warm Pool-of-Light cutouts around floor lamps and wall sconces, per-desk outer-corner lamps for seated `ready`/`working` agents, monitors, Lounge and Pantry, plus NOC rack LED halos. | **7 · Settings customisation** — Dusk atmosphere with **Herringbone** floor tiles, **Assorted Mix** botanical planters, **Executive Suit** characters, **Isometric (3D)** perspective, and **Geist Pixel** sidebar typography (`localStorage` persisted). |
 
 <img src="docs/assets/room-navigation.png" alt="Meeting Room quick-jump at 125% zoom with slow-flashing outline box" width="100%">
 
-**7 · Room quick-jump & highlight** — clicking any room chip (`Lounge`, `Meeting`, `Pantry`,
+**8 · Room quick-jump & highlight** — clicking any room chip (`Lounge`, `Meeting`, `Pantry`,
 `NOC`, `Desks`) in the top-right toolbar glides the camera to `125%` zoom and draws a `3 s`
-slow-flashing outline box around the destination room.
+slow-flashing outline box around the destination room (note the centred `MEETING ROOM` plate below
+the glass partition).
 
-<img src="docs/assets/office-activity.gif" alt="Ten seconds of office activity" width="100%">
+<img src="docs/assets/office-activity.gif" alt="Ten seconds of isometric office activity" width="100%">
 
-**8 · Ten seconds of activity** — `docs/assets/office-activity.gif`: 10 s, 10 fps, 640 × 400,
-looped. Agents walk to their desks and type while `Working`, pair up on the Lounge sofas, the Meeting
-Area and the Pantry when idle (persisting idle/lounge poses across reloads), while lounge coffee steam
-and window motes animate continuously.
+**9 · Ten seconds of activity** — `docs/assets/office-activity.gif`: 10 s, 10 fps, 640 × 400,
+looped in Isometric (3D). Agents walk to their desks with relaxed, desynchronized typing rhythms
+when `Working`, pair up on Lounge sofas, the Meeting Room, and Pantry when idle (`ovo-agent-poses`),
+while lounge coffee steam and window motes animate continuously.
 
 > Regenerating these: start `npm run dev`, answer `/api/agents` with a fixture array matching the real
 > field set, answer `/api/office-avatar` and `/api/office-profile` with the demo identity, let agents
-> settle, then capture the Day overview, sidebar, info panel, selected agent, Night Moody lighting,
-> Settings customisation, `Meeting` quick-jump (`125%` + highlight box) and 10 s GIF (`ffmpeg -ss 2 -t 10 -i capture.webm -vf "fps=10,scale=640:400:flags=neighbor,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=none" office-activity.gif`).
+> settle, then capture the Day Top-Down & Isometric overviews, sidebar, `aside.info` card, selected
+> agent, Night Moody lighting, Settings customisation, `Meeting` quick-jump (`125%` + highlight box),
+> and 10 s GIF (`ffmpeg -ss 2 -t 10 -i capture.webm -vf "fps=10,scale=640:400:flags=neighbor,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=none" office-activity.gif`).
 
 ## Video
 
@@ -214,7 +217,7 @@ and a throwaway `vite build` into `$RUNNER_TEMP`, so CI never writes `dist/`. A 
 ## Controls
 WASD / arrow keys / drag = camera · scroll, `+`/`−`, or top-right zoom bar = zoom (`0.50x`–`3x`, starts at `0.75x`, click readout to reset) · top-right room bar (`Lounge`, `Meeting`, `Pantry`, `NOC`, `Desks`) = glide camera to the room at `125%` with a `3 s` slow-flashing outline box · hover a character **or its workstation** = highlight ring + cursor `pointer` + live tooltip · click a character **or its workstation computer** = info panel (with **Follow** toggle) · `E` = randomise simulation status (mock mode only) · `Esc` = close panel.
 
-Camera pan + zoom (`ovo-view`), idle/lounge agent poses (`ovo-agent-poses`), visual environment preferences (`ovo-floor`, `ovo-plant`, `ovo-moody-lighting`), and the selected agent (`?agent=<id>`) persist across reloads. Display toggles (`Theme`, `Atmosphere`, `Sidebar font`, `Show names & status`) reset on reload.
+Camera pan + zoom (`ovo-view`), idle/lounge agent poses (`ovo-agent-poses`), visual environment preferences (`ovo-floor`, `ovo-plant`, `ovo-character`, `ovo-perspective`, `ovo-moody-lighting`), and the selected agent (`?agent=<id>`) persist across reloads. Display toggles (`Theme`, `Atmosphere`, `Sidebar font`, `Show names & status`) reset on reload.
 
 URL `?props=<n>` scales props by `n` (0.5–4, default `2`); the floor, glass partitions and doors stay on the tile grid so nothing overshoots. A door opening is `DOOR_SPAN` tiles wide (`src/constants.ts`, 3) and its leaf is one sprite centred on the opening.
 
@@ -222,19 +225,21 @@ URL `?props=<n>` scales props by `n` (0.5–4, default `2`); the floor, glass pa
 
 Five zones share one floor plate: Meeting, Workstations, Lounge, Pantry & Storage, and NOC —
 only the Meeting Room is enclosed with 2.5D glass partitions. `zoneName()` in `src/office/Layout.ts`
-returns the name the HUD shows for the tile under the pointer. Tile coordinates, the meeting-room
-whiteboard, centered Pantry dining rug, floor/desk lamps, balanced botanical planters and the NOC
-rack / CRAC / UPS dressing live in
+returns the name the HUD shows for the tile under the pointer. Tile coordinates, architectural wall
+and floor nameplates, the meeting-room whiteboard, centered Pantry dining rug, floor/desk lamps,
+sculpted botanical planters and the NOC rack / CRAC / UPS dressing live in
 [`docs/OVO_OFFICE_LAYOUT.md`](docs/OVO_OFFICE_LAYOUT.md).
 
 ## Architecture
 
 | File | Role |
 |---|---|
-| `src/office/AssetGenerator.ts` | All pixel art drawn on Canvas 2D → `Texture` (`nearest` filter): 5 floor variants, 6 plant variants, `lampOn`/`lampOff` fixtures, 2.5D glass partitions, walls, windows, furniture, characters, monitors. |
+| `src/office/AssetGenerator.ts` | 2D pixel art drawn on Canvas 2D → `Texture` (`nearest` filter): 5 floor variants, 6 botanical plant variants, 4 character styles, workstation keyboards/monitors/lamps, `lampOn`/`lampOff` fixtures, 2.5D glass partitions, walls, windows, furniture. |
+| `src/office/Isometric.ts` | 2:1 pixel-art isometric geometry (`toIso`, `toIsoWall`, `fromIso`), prop bounding footprints, topological DAG depth sorting (`sortIsoOrder`), and `PerspectiveMode`. |
+| `src/office/IsometricAssets.ts` | Dedicated 2:1 isometric sprites, tiles, walls, partitions, planters, workstations, sit/walk/idle character frames, and rack LEDs. |
 | `src/office/Layout.ts` | `buildLayout(deskCount)`: rooms, collision grid, seats `WS-NN`, chat spots, lamp/plant placement. |
 | `src/office/Pathfinder.ts` | BFS over the tile grid. |
-| `src/office/Character.ts` | Sprite, idle/walk/sit + typing, speech bubble, name label, status dot. |
+| `src/office/Character.ts` | Sprite, relaxed desynchronized typing/idle cadence, walk/sit frames (2D & Isometric), speech bubble, name label, status dot. |
 | `src/office/Monitor.ts` | Pure `monitorStateFor(phase, seated)` → `off`/`still`/`moving`/`waiting`. |
 | `src/office/Lamp.ts` | Pure `deskLampLitFor(phase, seated)` — workstation desk lamp glows only for seated `ready`/`working` agents. |
 | `src/office/DayCycle.ts` | Pure daylight curve & atmosphere presets (`clock`, `dawn`, `day`, `dusk`, `night`), seven keyframes → tint, ray strength & ambient darkness. |
@@ -243,13 +248,14 @@ rack / CRAC / UPS dressing live in
 | `src/office/Lounge.ts` | Pure Lounge box + `staysInLounge(phase)` (`starting`, `restarting`). |
 | `src/office/Idle.ts` | Pure standby rules: `isSocialZone()`, `pickIdleSeat()`, `visAVis()`. |
 | `src/office/Avatar.ts` | Pure avatar recipe: `stableIndex()` + `avatarSpec()` with per-theme contrast clamps. |
-| `src/office/World.ts` | Pixi scene, Y-sorting, camera (`50%`–`300%`), room quick-jump + `3 s` flash box, persistent idle poses, hover tooltip, follow lock, monitor state. |
-| `src/store/useStore.ts` | Zustand: employees, selection, persisted settings (`floorStyle`, `plantStyle`, `moodyLighting`), notifications, 3 s polling. |
+| `src/office/World.ts` | Pixi scene, dual perspective (`topdown` / `isometric`), Y/DAG sorting, camera (`50%`–`300%`), room quick-jump + `3 s` flash box, persistent idle poses, hover tooltip, follow lock, monitor state. |
+| `src/store/useStore.ts` | Zustand: employees, selection, persisted settings (`floorStyle`, `plantStyle`, `characterStyle`, `perspective`, `moodyLighting`), notifications, 3 s polling. |
 | `src/store/sourcePolicy.ts` | Pure roster-source policy: `pending` → `openbot` → `mock`. |
 | `src/data/openbotSource.node.ts` | Node side: SQLite `readonly`, 11 queries, derives `phase` + `activity`. |
 | `src/data/workspaceSize.node.ts` | Measures an agent's workspace folder (server-side only). |
 | `src/data/openbotSource.ts` | Type contract, Zod schema, fetch client. |
 | `vite-plugin-openbot.ts` | Dev-only middleware: `/api/agents`, `/api/office-avatar`, `/api/office-profile`. |
+| `server.ts` | Production Node server (`npm start` / Docker): static `dist/`, `/api/*`, and `/healthz`. |
 | `src/components/*` | HUD (sidebar, Settings, top-right room/zoom bar, hover tooltip, footer links), info panel (`Follow` toggle), canvas host. |
 
 Per-file detail (geometry, pixel-art recipe, pure-module contracts) lives in the `docs/OVO_*.md` docs; file-by-file ownership is in [`docs/OPENBOT_OFFICE_GUIDE.md`](docs/OPENBOT_OFFICE_GUIDE.md) §2.
@@ -270,8 +276,8 @@ per-phase × per-activity matrix — live in
 The sidebar font is picked in **Settings → Sidebar font**: `mono` (default, system monospace) or
 **Geist Pixel** (self-hosted pixel face, SIL OFL 1.1). Display toggles (`Sidebar font`, `Theme`,
 `Atmosphere`) reset on reload, while visual environment choices (`Floor style`, `Plant style`,
-`Moody night lighting`) persist in `localStorage`. The static `docs/` site uses Geist Pixel for
-all text and loads nothing from a third party.
+`Character`, `Perspective`, `Moody night lighting`) persist in `localStorage`. The static `docs/`
+site uses Geist Pixel for all text and loads nothing from a third party.
 
 Full spec — typeface table, self-hosting details, OFL licence, the `docs/site.css` setup, and the
 two deliberate exceptions — lives in [`docs/OVO_THEME.md`](docs/OVO_THEME.md).
@@ -350,7 +356,7 @@ Full recipe — the hash, the per-theme contrast table with the worst-case ratio
   only I/O to the server is read-only: `GET /api/agents` for the agent snapshot and
   `GET /api/office-avatar` for the profile avatar bytes and `GET /api/office-profile` for
   the OpenBot profile name (`grep 'fetch(' src` = 3 hits, no `POST`).
-- Perspective: horizontal/vertical grid, no vanishing point; depth comes from Y-sorting only.
+- Perspective: selectable live between **Top-Down (2D)** (orthographic Y-sorted) and **Isometric (3D)** (2:1 pixel-art diamond grid with topological DAG depth sorting), without perspective vanishing distortion.
 - Room layout (lounge, pantry, NOC, sitters, name plates, room plates, rack LEDs, monitor rules)
   — see [`docs/OVO_OFFICE_LAYOUT.md`](docs/OVO_OFFICE_LAYOUT.md).
 - Simulated positions, phase rules and activity notes — see

@@ -8,13 +8,21 @@ import {
   type DaylightMode,
 } from "../office/DayCycle";
 import {
+  CHARACTER_STYLE_LABEL,
+  CHARACTER_STYLES,
   FLOOR_STYLE_LABEL,
   FLOOR_STYLES,
   PLANT_STYLE_LABEL,
   PLANT_STYLES,
+  type CharacterStyle,
   type FloorStyle,
   type PlantStyle,
 } from "../office/AssetGenerator";
+import {
+  PERSPECTIVE_LABEL,
+  PERSPECTIVE_MODES,
+  type PerspectiveMode,
+} from "../office/Isometric";
 import { AGENT_PHASES } from "../types";
 import type { AgentPhase } from "../types";
 
@@ -57,6 +65,10 @@ export default function HUD() {
     setFloorStyle,
     plantStyle,
     setPlantStyle,
+    characterStyle,
+    setCharacterStyle,
+    perspective,
+    setPerspective,
     helpOpen,
     setHelp,
     settingsOpen,
@@ -433,6 +445,38 @@ export default function HUD() {
                     </select>
                   </label>
                   <label className="settings-option settings-select">
+                    <span>Character</span>
+                    <select
+                      value={characterStyle}
+                      onChange={(e) => {
+                        const v = e.target.value as CharacterStyle;
+                        if (CHARACTER_STYLES.includes(v)) setCharacterStyle(v);
+                      }}
+                    >
+                      {CHARACTER_STYLES.map((c) => (
+                        <option key={c} value={c}>
+                          {CHARACTER_STYLE_LABEL[c]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="settings-option settings-select">
+                    <span>Perspective</span>
+                    <select
+                      value={perspective}
+                      onChange={(e) => {
+                        const v = e.target.value as PerspectiveMode;
+                        if (PERSPECTIVE_MODES.includes(v)) setPerspective(v);
+                      }}
+                    >
+                      {PERSPECTIVE_MODES.map((m) => (
+                        <option key={m} value={m}>
+                          {PERSPECTIVE_LABEL[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="settings-option settings-select">
                     <span>Sidebar font</span>
                     <select
                       value={sidebarFont}
@@ -548,7 +592,9 @@ export default function HUD() {
           <div className="panel modal" onClick={(e) => e.stopPropagation()}>
             <h3>Virtual Office – Help</h3>
             <p>
-              2D 32-bit pixel-art office (elevated top-down).{" "}
+              {perspective === "isometric"
+                ? "2.5D diagonal isometric pixel-art office."
+                : "2D 32-bit pixel-art office (elevated top-down)."}{" "}
               {source.source === "openbot"
                 ? "Connected live to OpenBot agent telemetry."
                 : "Running mock demo data; statuses rotate automatically."}

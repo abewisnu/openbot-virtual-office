@@ -11,7 +11,7 @@ const P = (name: string, role: string, color: string | null, hue: number, status
   avatarHue: hue,
   avatarSeed: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
   workspaceBytes: null,
-  phase: status === 'working' ? 'ready' : 'idle',
+  phase: status === 'working' ? 'working' : 'idle',
   activity: status === 'working' ? { kind: 'working', variant: 'turn', priority: 4 } : null,
   status,
   position: { x: 0, y: 0 },

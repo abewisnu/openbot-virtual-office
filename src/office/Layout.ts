@@ -47,7 +47,7 @@ export interface Layout {
 
 /** Plates sit on empty floor tiles so they never cover furniture. */
 const ROOM_LABELS: RoomLabel[] = [
-  { name: "LOUNGE", tx: 8, ty: 14, span: 0 },
+  { name: "LOUNGE", tx: 7, ty: 14, span: 0 },
   { name: "MEETING ROOM", tx: 25, ty: 17, span: 1 },
   // Directly under the window band (the band ends on row 5, the first free row
   // is 6), centred on the third window over the desk block.
@@ -233,7 +233,7 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
     for (const tx of DESK_COLS) {
       if (placed >= deskTarget) break;
       place("desk", deskLeft(tx), ty, DESK_W, 1);
-      const pos = { x: (tx + 1) * TILE, y: (ty + 1) * TILE + 24 };
+      const pos = { x: (tx + 1) * TILE, y: (ty + 1) * TILE + 26 };
       chair("chairUp", pos.x, pos.y, true);
       const seatId = `WS-${String(n++).padStart(2, "0")}`;
       seats.push({
@@ -246,11 +246,11 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
         approach: { tx, ty: ty + 2 },
         zOffset: 0,
         occupant: null,
-        // Bottom edge of the 2x monitor sprite, 4 art px above the desk's front
-        // edge: the screen fills the desk width and stops under the window band.
+        // Base of the monitor stand positioned toward the rear edge of the desk,
+        // leaving room in front for the keyboard, mouse, and typing hands.
         monitor: {
           x: (tx + 1) * TILE,
-          y: (ty + 1) * TILE - 4 * PROP,
+          y: (ty + 1) * TILE - 26,
           z: (ty + 1) * TILE + 0.5,
         },
       });
@@ -259,8 +259,8 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
       // on the desk corner without adding floor collision.
       furniture.push({
         type: "deskLamp",
-        x: (tx + 1) * TILE + 38,
-        y: (ty + 1) * TILE - 12,
+        x: (tx + 1) * TILE + 50,
+        y: (ty + 1) * TILE - 26,
         z: (ty + 1) * TILE + 0.6,
         seatId,
       });
@@ -314,11 +314,11 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
   // the right side of the bay now opens straight into the columns 15-16 aisle
   // since column 14 carries no glass.
   place("sofa3Down", 4, 8, 6, 1);
-  sofaSeats(4, 8, "lounge", "LS", [1, 3, 5]);
+  sofaSeats(4, 8, "lounge", "LS", [1.41, 3, 4.59]);
   place("coffeeTable", 5, 10, 4, 2);
   for (const [tx, id] of [[1, "LL"], [10, "LR"]] as const) {
     place("sofa2Up", tx, 13, 4, 1);
-    for (const k of [1, 3]) {
+    for (const k of [1.31, 2.69]) {
       const x = (tx + k) * TILE;
       seats.push({
         id: `${id}-${k}`,
@@ -361,9 +361,9 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
   // (64x52 art), so it tops out level with the sofa back.
   furniture.push({ type: "whiteboard", x: 936, y: 252, z: 252 });
   block(27, 8, 4, 1);
-  furniture.push({ type: "sofa3Down", x: 688, y: 264, z: 254 });
-  block(20, 7, 3, 1);
-  sofaSeats(20, 7, "meeting", "MS");
+  furniture.push({ type: "sofa3Down", x: 736, y: 256, z: 254 });
+  block(20, 7, 6, 1);
+  sofaSeats(20, 7, "meeting", "MS", [1.41, 3, 4.59]);
   // Table sprite is 8 x 4.5 tiles; only the middle four rows collide. The chair
   // seats themselves are solid, so the approach tiles sit in the free aisle
   // rows 9 and 16 just outside the backrests.
@@ -371,7 +371,7 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
   block(21, 11, 8, 4);
   for (const cx of [704, 768, 832, 896]) {
     const tx = Math.floor(cx / TILE);
-    const top = { x: cx, y: 334 };
+    const top = { x: cx, y: 336 };
     chair("chairDown", top.x, top.y);
     seats.push({
       id: `MT-${tx}`,
@@ -436,7 +436,7 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
   place("diningTable", 5, 24, 4, 2);
   for (const tx of [6, 8]) {
     const cx = tx * TILE;
-    const top = { x: cx, y: 24 * TILE - 2 };
+    const top = { x: cx, y: 24 * TILE - 8 };
     chair("chairDown", top.x, top.y);
     seats.push({
       id: `DT-${tx}`,
@@ -447,7 +447,7 @@ export function buildLayout(deskCount = MIN_DESKS): Layout {
       zOffset: 0,
       occupant: null,
     });
-    const bot = { x: cx, y: 27 * TILE - 4 };
+    const bot = { x: cx, y: 27 * TILE - 2 };
     chair("chairUp", bot.x, bot.y, true);
     seats.push({
       id: `DB-${tx}`,
