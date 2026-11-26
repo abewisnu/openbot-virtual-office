@@ -83,7 +83,11 @@ export default function HUD() {
     hoveredAgent,
   } = useStore();
   const [now, setNow] = useState(Date.now());
-  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [sidebarVisible, setSidebarVisible] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? !window.matchMedia("(max-width: 700px)").matches
+      : true,
+  );
   // Which "Team activity" row is expanded to show the agents behind its count.
   const [openPhase, setOpenPhase] = useState<AgentPhase | null>(null);
   const [avatar, setAvatar] = useState<{ src: string; version: string } | null>(

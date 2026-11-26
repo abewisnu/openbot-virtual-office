@@ -487,12 +487,12 @@ export class World {
   private buildEmitters(): EmitSpot[] {
     const SPOTS: Partial<Record<FurnitureType, { dx: number; dy: number; kind: 'steam' | 'air' }>> = {
       dispenser: { dx: 1, dy: 15, kind: 'steam' },
-      coffeeTable: { dx: 5.5, dy: 10.5, kind: 'steam' },
+      coffeeTable: { dx: 6, dy: 10, kind: 'steam' },
       crac: { dx: 0, dy: 19, kind: 'air' },
     };
     const ISO_SPOTS: Partial<Record<FurnitureType, { dx: number; dy: number; kind: 'steam' | 'air' }>> = {
       dispenser: { dx: 2, dy: 46, kind: 'steam' },
-      coffeeTable: { dx: 37, dy: 22, kind: 'steam' },
+      coffeeTable: { dx: 41, dy: 28, kind: 'steam' },
       crac: { dx: -4, dy: 68, kind: 'air' },
     };
     const out: EmitSpot[] = [];

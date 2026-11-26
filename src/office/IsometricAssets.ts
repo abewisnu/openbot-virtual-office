@@ -195,6 +195,84 @@ function isoShadow(c: Ctx, ox: number, oy: number, w: number, d: number, alpha =
   ]);
 }
 
+function ellipse(c: Ctx, col: string, cx: number, cy: number, rx: number, ry: number) {
+  c.fillStyle = col;
+  c.beginPath();
+  c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  c.fill();
+}
+
+/**
+ * Draw a centered isometric ceramic cup (optional saucer, dark liquid + crema, curved handle)
+ * anchored cleanly at table-local `(dx, dy, z)` in tile / art-px units.
+ */
+function isoCoffeeCup(
+  c: Ctx,
+  ox: number,
+  oy: number,
+  dx: number,
+  dy: number,
+  z: number,
+  opts?: {
+    withSaucer?: boolean;
+    cupCol?: string;
+    shadeCol?: string;
+    liquidCol?: string;
+    scale?: number;
+  },
+) {
+  const [px, py] = isoOff(dx, dy, z);
+  const sx = ox + px;
+  const sy = oy + py;
+  const s = opts?.scale ?? 1;
+  const withSaucer = opts?.withSaucer ?? false;
+  const cupCol = opts?.cupCol ?? '#f2ece0';
+  const shadeCol = opts?.shadeCol ?? '#bfb6a5';
+  const liquidCol = opts?.liquidCol ?? '#3b1e10';
+
+  if (withSaucer) {
+    ellipse(c, 'rgba(30,16,8,0.28)', sx + 0.2 * s, sy + 0.4 * s, 3.9 * s, 2.2 * s);
+    ellipse(c, OL, sx, sy, 3.8 * s, 2.1 * s);
+    ellipse(c, '#dde3ec', sx, sy - 0.1 * s, 3.4 * s, 1.8 * s);
+    ellipse(c, '#b7c0ce', sx, sy + 0.05 * s, 2.3 * s, 1.15 * s);
+  } else {
+    ellipse(c, 'rgba(30,16,8,0.26)', sx + 0.2 * s, sy + 0.35 * s, 2.3 * s, 1.25 * s);
+  }
+
+  const cupY = withSaucer ? sy - 0.35 * s : sy - 0.2 * s;
+  const rx = 1.95 * s;
+  const ry = 1.05 * s;
+  const h = 2.6 * s;
+
+  // Mug handle on right (+x)
+  c.strokeStyle = OL;
+  c.lineWidth = 1.1 * s;
+  c.beginPath();
+  c.arc(sx + rx + 0.2 * s, cupY - h * 0.48, 0.9 * s, -Math.PI * 0.45, Math.PI * 0.45);
+  c.stroke();
+  c.strokeStyle = shadeCol;
+  c.lineWidth = 0.55 * s;
+  c.beginPath();
+  c.arc(sx + rx + 0.2 * s, cupY - h * 0.48, 0.9 * s, -Math.PI * 0.4, Math.PI * 0.4);
+  c.stroke();
+
+  // Cylindrical mug body + base outline
+  ellipse(c, OL, sx, cupY, rx + TEXEL, ry + TEXEL);
+  ellipse(c, shadeCol, sx, cupY, rx, ry);
+  c.fillStyle = OL;
+  c.fillRect(sx - rx - TEXEL, cupY - h, (rx + TEXEL) * 2, h);
+  c.fillStyle = cupCol;
+  c.fillRect(sx - rx, cupY - h, rx * 1.15, h);
+  c.fillStyle = shadeCol;
+  c.fillRect(sx + rx * 0.15, cupY - h, rx * 0.85, h);
+
+  // Cup rim + centered coffee/tea surface
+  ellipse(c, OL, sx, cupY - h, rx + TEXEL, ry + TEXEL);
+  ellipse(c, '#faf6ee', sx, cupY - h, rx, ry);
+  ellipse(c, liquidCol, sx, cupY - h + 0.05 * s, rx * 0.72, ry * 0.68);
+  ellipse(c, '#7d4a2a', sx - 0.35 * s, cupY - h - 0.1 * s, rx * 0.25, ry * 0.22);
+}
+
 function isoRug(
   c: Ctx,
   tx: number,
@@ -1349,10 +1427,9 @@ function makeIsoFurniture(
         isoBoxAnchored(c, ox, oy, 0.28, 0.28, 7.6, '#7a4f30', '#54341e', '#664026', true, dx, dy, 0);
       }
       isoBoxAnchored(c, ox, oy, 3.75, 1.82, 2.2, '#ba8455', '#7a4f30', '#96633d', true, 0, -0.02, 7.6);
-      // Magazine + porcelain saucer & coffee mug
-      isoBoxAnchored(c, ox, oy, 0.85, 0.62, 0.9, '#c95e4d', '#8c3c30', '#ad4c3e', false, -0.75, -0.7, 9.8);
-      isoBoxAnchored(c, ox, oy, 0.56, 0.52, 0.4, '#cfd5de', '#9aa1ad', '#b8bec9', false, 0.85, -0.7, 9.8);
-      isoBoxAnchored(c, ox, oy, 0.34, 0.34, 1.8, '#eae3d3', '#b5ad9e', '#cfc7b6', true, 0.85, -0.7, 10.2);
+      // Magazine on left + centered porcelain saucer & coffee mug on right
+      isoBoxAnchored(c, ox, oy, 0.85, 0.62, 0.9, '#c95e4d', '#8c3c30', '#ad4c3e', false, -0.78, -0.62, 9.8);
+      isoCoffeeCup(c, ox, oy, 0.78, -0.93, 9.8, { withSaucer: true });
     }),
 
     diningTable: makeIsoSprite(84, 72, 31, 56, (c, ox, oy) => {
@@ -1367,11 +1444,11 @@ function makeIsoFurniture(
       }
       isoBoxAnchored(c, ox, oy, 3.95, 1.46, 2.2, '#5c3b23', '#3e2718', '#4d311e', false, 0, -0.16, 10.4);
       isoBoxAnchored(c, ox, oy, 4.4, 1.82, 2.5, '#ba8455', '#7a4f30', '#96633d', true, 0, 0.0, 12.3);
-      // Tableware: ceramic plates + drink tumblers
-      isoBoxAnchored(c, ox, oy, 0.58, 0.48, 0.5, '#eae3d3', '#bdb5a6', '#d6cebf', false, -1.0, -0.74, 14.8);
-      isoBoxAnchored(c, ox, oy, 0.58, 0.48, 0.5, '#eae3d3', '#bdb5a6', '#d6cebf', false, 1.0, -0.74, 14.8);
-      isoBoxAnchored(c, ox, oy, 0.26, 0.26, 1.6, '#4f86c6', '#335a8a', '#406fa8', true, -0.12, -0.82, 14.8);
-      isoBoxAnchored(c, ox, oy, 0.26, 0.26, 1.6, '#d9a441', '#9c7328', '#ba8b35', true, 0.38, -0.66, 14.8);
+      // Tableware: centered ceramic plates + paired ceramic cups
+      isoBoxAnchored(c, ox, oy, 0.58, 0.48, 0.45, '#eae3d3', '#bdb5a6', '#d6cebf', false, -1.15, -0.67, 14.8);
+      isoBoxAnchored(c, ox, oy, 0.58, 0.48, 0.45, '#eae3d3', '#bdb5a6', '#d6cebf', false, 1.15, -0.67, 14.8);
+      isoCoffeeCup(c, ox, oy, -0.45, -0.76, 14.8, { cupCol: '#699cd6', shadeCol: '#4373ab', liquidCol: '#365b8a', scale: 0.85 });
+      isoCoffeeCup(c, ox, oy, 0.45, -1.06, 14.8, { cupCol: '#e8bd66', shadeCol: '#bf933b', liquidCol: '#593318', scale: 0.85 });
     }),
 
     meetingTable: makeIsoSprite(164, 108, 58, 76, (c, ox, oy) => {
@@ -1394,8 +1471,8 @@ function makeIsoFurniture(
       isoBoxAnchored(c, ox, oy, 0.90, 0.62, 0.6, '#484f63', '#272b38', '#363b4c', true, 2.0, -1.75, 14.9);
       isoBoxAnchored(c, ox, oy, 0.90, 0.14, 5.2, '#3a4052', '#4aa3d8', '#2d3240', true, 2.0, -2.01, 15.3);
       isoBoxAnchored(c, ox, oy, 0.96, 0.72, 0.4, '#e9edf2', '#b8bec9', '#cfd5e0', false, 0, -1.80, 15.1);
-      isoBoxAnchored(c, ox, oy, 0.30, 0.30, 1.7, '#eae3d3', '#b5ad9e', '#cfc7b6', true, -0.85, -1.40, 14.9);
-      isoBoxAnchored(c, ox, oy, 0.30, 0.30, 1.7, '#eae3d3', '#b5ad9e', '#cfc7b6', true, 0.85, -2.10, 14.9);
+      isoCoffeeCup(c, ox, oy, -0.88, -1.34, 14.9, { scale: 0.85 });
+      isoCoffeeCup(c, ox, oy, 0.88, -2.26, 14.9, { scale: 0.85 });
     }),
 
     bookshelf: makeIsoSprite(66, 96, 26, 80, (c, ox, oy) => {
@@ -1492,15 +1569,34 @@ function makeIsoFurniture(
       const [rx, ry] = isoOff(-1.85 / 2, -1.02, 0);
       const nx = ox + rx;
       const ny = oy + ry;
+      const facePt = (u: number, z: number): Pt => {
+        const [fx, fy] = isoOff(u, 1.0, 0);
+        return [nx + fx, ny + fy - z];
+      };
+      // Recessed front cabinet bay behind all 4 server units
+      poly(c, '#12151f', [
+        facePt(0.14, 58.5),
+        facePt(1.71, 58.5),
+        facePt(1.71, 3.5),
+        facePt(0.14, 3.5),
+      ]);
       for (let i = 0; i < 4; i++) {
         const z0 = 5 + i * 13.5;
-        const p0: Pt = [nx + isoOff(0.2, 1.0, 0)[0], ny + isoOff(0.2, 1.0, 0)[1] - (z0 + 10.5)];
-        const p1: Pt = [nx + isoOff(1.65, 1.0, 0)[0], ny + isoOff(1.65, 1.0, 0)[1] - (z0 + 10.5)];
-        const p2: Pt = [nx + isoOff(1.65, 1.0, 0)[0], ny + isoOff(1.65, 1.0, 0)[1] - z0];
-        const p3: Pt = [nx + isoOff(0.2, 1.0, 0)[0], ny + isoOff(0.2, 1.0, 0)[1] - z0];
-        poly(c, '#171923', [p0, p1, p2, p3]);
-        line(c, '#4aa3d8', [p0[0] + 2, p0[1] + 3.5], [p0[0] + 7, p0[1] + 6], 1.1);
-        line(c, '#555a6b', [p0[0] + 2, p0[1] + 7.5], [p1[0] - 2, p1[1] + 7.5], TEXEL);
+        const z1 = z0 + 10.5;
+        // Individual server chassis face inside the recessed bay
+        poly(c, '#1b1f2c', [facePt(0.20, z1), facePt(1.65, z1), facePt(1.65, z0), facePt(0.20, z0)]);
+        // Clean isometric bezel top highlight & chassis base bar (no subpixel diagonal stroke)
+        poly(c, '#292e40', [facePt(0.20, z1), facePt(1.65, z1), facePt(1.65, z1 - 0.9), facePt(0.20, z1 - 0.9)]);
+        // Left-side telemetry status bars (parallel to cabinet front, polygon-filled so edges stay crisp)
+        poly(c, '#4aa3d8', [facePt(0.30, z0 + 7.4), facePt(0.66, z0 + 7.4), facePt(0.66, z0 + 6.3), facePt(0.30, z0 + 6.3)]);
+        poly(c, '#3776a3', [facePt(0.30, z0 + 5.2), facePt(0.92, z0 + 5.2), facePt(0.92, z0 + 4.1), facePt(0.30, z0 + 4.1)]);
+        // Perforated cooling slots along bottom lip of the unit
+        for (let k = 0; k < 4; k++) {
+          const u = 0.30 + k * 0.18;
+          poly(c, '#0c0e15', [facePt(u, z0 + 2.6), facePt(u + 0.10, z0 + 2.6), facePt(u + 0.10, z0 + 1.4), facePt(u, z0 + 1.4)]);
+        }
+        // Right-side dedicated LED socket recess
+        poly(c, '#0e1018', [facePt(1.24, z0 + 7.6), facePt(1.52, z0 + 7.6), facePt(1.52, z0 + 4.4), facePt(1.24, z0 + 4.4)]);
       }
     }),
 
@@ -1688,25 +1784,20 @@ export function makeIsoAssets(night: boolean, floor: FloorStyle): IsoAssets {
 
 export function makeIsoRackLeds(): RackLed[] {
   const leds: RackLed[] = [];
-  let idx = 0;
   for (const ty of RACK_ROWS) {
     for (const tx of RACK_COLS) {
       const fx = (tx + 1) * TILE;
       const fy = (ty + 1) * TILE;
       const base = toIso(fx, fy);
       for (let u = 0; u < 4; u++) {
-        const zWorld = (5 + u * 13.5 + 7.0) * ART;
-        for (let k = 0; k < 2; k++) {
-          const frac = k === 0 ? 0.35 : 0.65;
-          const off = isoOff(-0.925 + frac * 1.85, -0.02, 0);
-          leds.push({
-            x: base.x + off[0] * ART,
-            y: base.y + off[1] * ART - zWorld,
-            phase: idx * 0.9,
-            rate: 1.4 + (idx % 3) * 0.4,
-          });
-          idx++;
-        }
+        const zWorld = (5 + u * 13.5 + 6.0) * ART;
+        const off = isoOff(-1.85 / 2 + 1.38, -0.02, 0);
+        leds.push({
+          x: base.x + off[0] * ART,
+          y: base.y + off[1] * ART - zWorld,
+          phase: Math.random() * Math.PI * 2,
+          rate: 0.9 + Math.random() * 0.2,
+        });
       }
     }
   }
